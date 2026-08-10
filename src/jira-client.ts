@@ -12,6 +12,7 @@ type JiraConfig = {
   apiToken: string;
   boardId: string;
   storyPointsField?: string;
+  feedbackCountField: string;
 };
 
 type JiraSubtaskStub = {
@@ -52,6 +53,8 @@ function loadConfig(): JiraConfig {
   const apiToken = process.env.JIRA_API_TOKEN;
   const boardId = process.env.JIRA_BOARD_ID;
   const storyPointsField = process.env.JIRA_STORY_POINTS_FIELD;
+  const feedbackCountField =
+    process.env.JIRA_FEEDBACK_COUNT_FIELD ?? "customfield_10161";
 
   if (!baseUrl || !email || !apiToken) {
     throw new Error(
@@ -64,7 +67,7 @@ function loadConfig(): JiraConfig {
     );
   }
 
-  return { baseUrl, email, apiToken, boardId, storyPointsField };
+  return { baseUrl, email, apiToken, boardId, storyPointsField, feedbackCountField };
 }
 
 function authHeader(config: JiraConfig): string {
@@ -111,7 +114,7 @@ function extractStatusChanges(issue: JiraSearchIssue): JiraStatusChange[] {
   return changes;
 }
 
-function readStoryPoints(
+function readNumericField(
   fields: JiraSearchIssue["fields"],
   fieldId: string,
 ): number | null {
@@ -128,6 +131,20 @@ function readStoryPoints(
   return null;
 }
 
+function readStoryPoints(
+  fields: JiraSearchIssue["fields"],
+  fieldId: string,
+): number | null {
+  return readNumericField(fields, fieldId);
+}
+
+function readFeedbackCount(
+  fields: JiraSearchIssue["fields"],
+  fieldId: string,
+): number | null {
+  return readNumericField(fields, fieldId);
+}
+
 function readResolutionDate(fields: JiraSearchIssue["fields"]): Date | null {
   const raw = fields.resolutiondate;
   if (!raw || typeof raw !== "string") return null;
@@ -138,6 +155,7 @@ function readResolutionDate(fields: JiraSearchIssue["fields"]): Date | null {
 function toLeafCandidate(
   issue: JiraSearchIssue,
   storyPointsField: string,
+  feedbackCountField: string,
   baseUrl: string,
   parentKey?: string,
 ): JiraIssueCandidate {
@@ -145,6 +163,7 @@ function toLeafCandidate(
     key: issue.key,
     summary: issue.fields.summary ?? "",
     storyPoints: readStoryPoints(issue.fields, storyPointsField),
+    feedbackCount: readFeedbackCount(issue.fields, feedbackCountField),
     link: `${baseUrl}/browse/${issue.key}`,
     statusChanges: extractStatusChanges(issue),
     resolutionDate: readResolutionDate(issue.fields),
@@ -266,12 +285,14 @@ export class JiraClient {
     accountId: string,
   ): Promise<JiraIssueCandidate[]> {
     const storyPointsField = await this.resolveStoryPointsField();
+    const { feedbackCountField } = this.config;
     let issues: JiraSearchIssue[];
 
     try {
       issues = await this.searchAll(
         this.buildJql(year, month, true),
         storyPointsField,
+        feedbackCountField,
         true,
       );
     } catch (error) {
@@ -285,6 +306,7 @@ export class JiraClient {
       issues = await this.searchAll(
         this.buildJql(year, month, false),
         storyPointsField,
+        feedbackCountField,
         true,
       );
     }
@@ -300,6 +322,7 @@ export class JiraClient {
     const childrenByKey = await this.fetchIssuesByKeys(
       childKeys,
       storyPointsField,
+      feedbackCountField,
     );
 
     return issues.map((issue) => {
@@ -313,6 +336,7 @@ export class JiraClient {
           toLeafCandidate(
             child,
             storyPointsField,
+            feedbackCountField,
             this.config.baseUrl,
             issue.key,
           ),
@@ -322,6 +346,7 @@ export class JiraClient {
         key: issue.key,
         summary: issue.fields.summary ?? "",
         storyPoints: readStoryPoints(issue.fields, storyPointsField),
+        feedbackCount: readFeedbackCount(issue.fields, feedbackCountField),
         link: `${this.config.baseUrl}/browse/${issue.key}`,
         statusChanges: extractStatusChanges(issue),
         resolutionDate: readResolutionDate(issue.fields),
@@ -334,13 +359,19 @@ export class JiraClient {
   private async fetchIssuesByKeys(
     keys: string[],
     storyPointsField: string,
+    feedbackCountField: string,
   ): Promise<Map<string, JiraSearchIssue>> {
     const byKey = new Map<string, JiraSearchIssue>();
     if (keys.length === 0) return byKey;
 
     for (const chunk of chunkKeys(keys, CHILD_CHUNK_SIZE)) {
       const jql = `key in (${chunk.join(",")})`;
-      const issues = await this.searchAll(jql, storyPointsField, false);
+      const issues = await this.searchAll(
+        jql,
+        storyPointsField,
+        feedbackCountField,
+        false,
+      );
       for (const issue of issues) {
         byKey.set(issue.key, issue);
       }
@@ -351,14 +382,22 @@ export class JiraClient {
   private async searchAll(
     jql: string,
     storyPointsField: string,
+    feedbackCountField: string,
     includeSubtasksField: boolean,
   ): Promise<JiraSearchIssue[]> {
     const collected: JiraSearchIssue[] = [];
     let nextPageToken: string | undefined;
     const maxResults = 50;
+    const baseFields = [
+      "summary",
+      "assignee",
+      "resolutiondate",
+      storyPointsField,
+      feedbackCountField,
+    ];
     const fields = includeSubtasksField
-      ? ["summary", "assignee", "resolutiondate", "subtasks", storyPointsField]
-      : ["summary", "assignee", "resolutiondate", storyPointsField];
+      ? [...baseFields, "subtasks"]
+      : baseFields;
 
     try {
       do {

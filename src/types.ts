@@ -14,6 +14,7 @@ export type JiraIssueCandidate = {
   key: string
   summary: string
   storyPoints: number | null
+  feedbackCount: number | null
   link: string
   statusChanges: JiraStatusChange[]
   /** Jira resolutiondate; null when unresolved. */
@@ -30,6 +31,7 @@ export type TaskMetric = {
   title: string
   link: string
   storyPoints: number | null
+  feedbackCount: number | null
   startDate: Date | null
   endDate: Date | null
   leadTimeDays: number | null
@@ -44,6 +46,7 @@ export type KpiSummary = {
   tasks: TaskMetric[]
   completeTasks: TaskMetric[]
   totalStoryPoints: number
+  totalFeedbackCount: number
   closedSprintCount: number
   totalWorkingDays: number
   capacityStoryPoints: number
@@ -67,6 +70,7 @@ export type CsvRow = {
   start_date: string
   end_date: string
   lead_time: string
+  feedback_count: string
 }
 
 export type CliArgs = {

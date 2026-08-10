@@ -23,13 +23,15 @@ export function toCsvRows(completeTasks: TaskMetric[]): CsvRow[] {
     start_date: task.startDate ? formatDateUtc(task.startDate) : '',
     end_date: task.endDate ? formatDateUtc(task.endDate) : '',
     lead_time: task.leadTimeDays != null ? task.leadTimeDays.toFixed(1) : '',
+    feedback_count:
+      task.feedbackCount != null ? String(task.feedbackCount) : '',
   }))
 }
 
 export function serializeCsv(rows: CsvRow[]): string {
-  const header = 'link,title,start_date,end_date,lead_time'
+  const header = 'link,title,start_date,end_date,lead_time,feedback_count'
   const lines = rows.map((row) =>
-    [row.link, row.title, row.start_date, row.end_date, row.lead_time]
+    [row.link, row.title, row.start_date, row.end_date, row.lead_time, row.feedback_count]
       .map(escapeCsv)
       .join(','),
   )

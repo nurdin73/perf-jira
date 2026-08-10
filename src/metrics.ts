@@ -343,6 +343,7 @@ export function toTaskMetric(
     title: issue.summary,
     link: issue.link,
     storyPoints: issue.storyPoints,
+    feedbackCount: issue.feedbackCount,
     startDate,
     endDate,
     leadTimeDays: isComplete
@@ -372,6 +373,10 @@ export function buildKpiSummary(
     return sum + (issue.storyPoints ?? 0)
   }, 0)
 
+  const totalFeedbackCount = metricUnits.reduce((sum, issue) => {
+    return sum + (issue.feedbackCount ?? 0)
+  }, 0)
+
   const capacity = resolveCapacityFromSprints(sprintsInMonth, holidays, year, month)
   const storyPointPercentage =
     capacity.capacityStoryPoints > 0
@@ -394,6 +399,7 @@ export function buildKpiSummary(
     tasks,
     completeTasks,
     totalStoryPoints,
+    totalFeedbackCount,
     closedSprintCount: capacity.closedSprintCount,
     totalWorkingDays: capacity.totalWorkingDays,
     capacityStoryPoints: capacity.capacityStoryPoints,

@@ -29,6 +29,7 @@ bun install
 | `JIRA_BOARD_ID` | yes | Scrum board ID (for closed-sprint capacity) |
 | `JIRA_HOLIDAYS_FILE` | no | Path to holiday overrides JSON (default `./holidays.json`) |
 | `JIRA_STORY_POINTS_FIELD` | no | Override Story Points field id if auto-detect fails |
+| `JIRA_FEEDBACK_COUNT_FIELD` | no | Override Feedback Count field id (default `customfield_10161`) |
 
 ## Usage
 
@@ -104,6 +105,18 @@ Example [`holidays.json`](holidays.json):
 
 Sum of story points on metric units (self-assigned children or leaf issues).
 
+### Feedback count
+
+Reads Jira custom field **Feedback Count** (`customfield_10161` by default) from each metric unit.
+
+```
+totalFeedbackCount = Σ feedbackCount on metric units
+```
+
+- Per-task value shown as **FB** column in the console task table
+- **Total feedback count** printed in the summary block after story points
+- Stored per row in CSV column `feedback_count` (empty when null; `0` when zero)
+
 ### Capacity & story point %
 
 ```
@@ -128,6 +141,7 @@ storyPointPercentage = (totalStoryPoints / capacity) × 100
 | `start_date` | First In Progress (UTC date) |
 | `end_date` | resolutiondate (UTC date) |
 | `lead_time` | Business days (In Progress → resolved) |
+| `feedback_count` | Jira Feedback Count custom field per task |
 
 ## Project layout
 
