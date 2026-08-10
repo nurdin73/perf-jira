@@ -2,7 +2,7 @@ export const TODO_ALIASES = new Set(["todo", "to do"]);
 export const IN_PROGRESS_ALIASES = new Set(["in progress"]);
 
 /** Capacity for a full sprint of WORKING_DAYS_PER_CAPACITY working days. */
-export const STORY_POINT_CAPACITY = 250;
+export const STORY_POINT_CAPACITY = 400;
 export const WORKING_DAYS_PER_CAPACITY = 9;
 export const DAILY_STORY_POINT_RATE =
   STORY_POINT_CAPACITY / WORKING_DAYS_PER_CAPACITY;

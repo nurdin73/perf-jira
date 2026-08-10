@@ -11,69 +11,9 @@ import {
   STORY_POINT_CAPACITY,
 } from "./metrics";
 import { writeCsv } from "./csv";
-import type { CliArgs, KpiSummary } from "./types";
+import { resolveCliArgs } from "./cli/resolve-args";
+import type { KpiSummary } from "./types";
 import { WORKING_DAYS_PER_CAPACITY } from "./constants";
-
-function printUsage(): void {
-  console.log(`Usage:
-  bun run start -- --month <1-12> --year <YYYY> [--out <path>]
-
-Examples:
-  bun run start -- --month 7 --year 2026
-  bun run start -- --month 7 --year 2026 --out ./reports/kpi-2026-07.csv
-`);
-}
-
-function parseArgs(argv: string[]): CliArgs {
-  const args = [...argv];
-  let month: number | undefined;
-  let year: number | undefined;
-  let out: string | undefined;
-
-  for (let i = 0; i < args.length; i++) {
-    const flag = args[i];
-    const value = args[i + 1];
-    if (flag === "--help" || flag === "-h") {
-      printUsage();
-      process.exit(0);
-    }
-    if (flag === "--month" && value) {
-      month = Number(value);
-      i++;
-      continue;
-    }
-    if (flag === "--year" && value) {
-      year = Number(value);
-      i++;
-      continue;
-    }
-    if (flag === "--out" && value) {
-      out = value;
-      i++;
-      continue;
-    }
-  }
-
-  if (
-    month == null ||
-    year == null ||
-    !Number.isInteger(month) ||
-    !Number.isInteger(year) ||
-    month < 1 ||
-    month > 12 ||
-    year < 2000
-  ) {
-    printUsage();
-    throw new Error("Required: --month <1-12> and --year <YYYY>");
-  }
-
-  const paddedMonth = String(month).padStart(2, "0");
-  return {
-    month,
-    year,
-    out: out ?? `kpi-${year}-${paddedMonth}.csv`,
-  };
-}
 
 function truncate(text: string, max: number): string {
   if (text.length <= max) return text;
@@ -161,7 +101,7 @@ function printSummary(
 }
 
 async function main(): Promise<void> {
-  const args = parseArgs(Bun.argv.slice(2));
+  const args = await resolveCliArgs(Bun.argv.slice(2));
   const client = new JiraClient();
   const me = await client.getMyself();
   const userLabel = me.emailAddress ?? me.displayName;

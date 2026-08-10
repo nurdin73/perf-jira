@@ -33,6 +33,16 @@ bun install
 
 ## Usage
 
+### Interactive (default)
+
+```bash
+bun run start
+```
+
+Prompts ask for **bulan** (interactive select via `@clack/prompts`) and **tahun** (text input). Default bulan/tahun = current period (Asia/Jakarta).
+
+### Non-interactive (flags)
+
 ```bash
 bun run start -- --month <1-12> --year <YYYY> [--out <path>]
 ```
@@ -40,11 +50,24 @@ bun run start -- --month <1-12> --year <YYYY> [--out <path>]
 Examples:
 
 ```bash
+bun run start
 bun run start -- --month 7 --year 2026
 bun run start -- --month 7 --year 2026 --out ./reports/kpi-2026-07.csv
 ```
 
+- `--month` and `--year` skip the corresponding prompt when provided
+- Interactive month selection always resolves to `month: number` (1–12) internally
+
 Default CSV path: `kpi-YYYY-MM.csv` in the current directory.
+
+### Extending prompts
+
+CLI resolution lives in `src/cli/`. To plug in external defaults (e.g. Google Sheet) later:
+
+1. Implement `PeriodDefaultsSource` in `src/cli/sources/`
+2. Register it in `src/cli/resolve-args.ts` instead of `StaticPeriodDefaultsSource`
+
+Prompt steps (`month-step`, `year-step`) stay unchanged; only suggested defaults change.
 
 ## What it does
 
@@ -152,6 +175,7 @@ script-fetch-kpi/
   package.json
   src/
     index.ts         # CLI entry
+    cli/             # interactive prompts + flag resolution
     jira-client.ts   # Jira REST / Agile
     holidays.ts      # date-holidays ID + overrides
     metrics.ts       # Lead time, SP%, capacity
@@ -164,7 +188,8 @@ script-fetch-kpi/
 
 | Command | Description |
 | --- | --- |
-| `bun run start -- --month M --year Y` | Run KPI fetch |
+| `bun run start` | Run KPI fetch (interactive month/year) |
+| `bun run start -- --month M --year Y` | Run KPI fetch (non-interactive) |
 | `bun run typecheck` | TypeScript check |
 
 ## Notes
