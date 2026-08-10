@@ -12,6 +12,7 @@ import {
 } from "./metrics";
 import { writeCsv } from "./csv";
 import { resolveCliArgs } from "./cli/resolve-args";
+import { createSheetWriter } from "./sheets/factory";
 import type { KpiSummary } from "./types";
 import { WORKING_DAYS_PER_CAPACITY } from "./constants";
 
@@ -154,6 +155,12 @@ async function main(): Promise<void> {
     args.month,
   );
   printSummary(summary, args.out, monthHolidays);
+
+  const sheetWriter = createSheetWriter();
+  if (sheetWriter.isConfigured()) {
+    const result = await sheetWriter.write(summary, summary.completeTasks);
+    console.log(`Google Sheet: ${result.message}`);
+  }
 }
 
 main().catch((error: unknown) => {

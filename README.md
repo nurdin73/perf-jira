@@ -30,6 +30,13 @@ bun install
 | `JIRA_HOLIDAYS_FILE` | no | Path to holiday overrides JSON (default `./holidays.json`) |
 | `JIRA_STORY_POINTS_FIELD` | no | Override Story Points field id if auto-detect fails |
 | `JIRA_FEEDBACK_COUNT_FIELD` | no | Override Feedback Count field id (default `customfield_10161`) |
+| `GOOGLE_SHEET_ID` | sheets | Spreadsheet ID from URL (`/d/{ID}/edit`) |
+| `GOOGLE_SHEET_SUMMARY_TAB_NAME` | sheets | **Summary tab only** — fixed tab for SP %, avg lead time, total feedback |
+| `GOOGLE_SERVICE_ACCOUNT_FILE` | sheets | Path to Google service account JSON |
+
+Sheets integration activates when **all three** `GOOGLE_*` variables are set. Monthly task tabs (`Juli 2026`, etc.) are created automatically — no separate env var.
+
+**Migration:** rename `GOOGLE_SHEET_TAB_NAME` → `GOOGLE_SHEET_SUMMARY_TAB_NAME` in your `.env`.
 
 ## Usage
 
@@ -69,6 +76,37 @@ CLI resolution lives in `src/cli/`. To plug in external defaults (e.g. Google Sh
 
 Prompt steps (`month-step`, `year-step`) stay unchanged; only suggested defaults change.
 
+### Google Sheets
+
+After KPI fetch, the script writes to Google Sheets when env is configured:
+
+| Target | Tab | Content |
+|---|---|---|
+| Summary | `GOOGLE_SHEET_SUMMARY_TAB_NAME` (fixed) | 3 cells: SP %, avg lead time, total feedback |
+| Tasks | Auto `{Bulan} {Tahun}` (e.g. `Juli 2026`) | Task list (mirror CSV columns); created if missing |
+
+**Setup:**
+
+1. Create or open your Google Sheet with a **summary/dashboard** tab.
+2. Share the spreadsheet with your service account email (Editor).
+3. Place the service account JSON outside git (e.g. `./credentials/kpi-metric.json`).
+4. Edit summary cell addresses in [`src/sheets/mapping.ts`](src/sheets/mapping.ts) (default `B3`, `B4`, `B5`).
+5. Add to `.env`:
+
+```env
+GOOGLE_SHEET_ID=your-spreadsheet-id
+GOOGLE_SHEET_SUMMARY_TAB_NAME=Dashboard
+GOOGLE_SERVICE_ACCOUNT_FILE=./credentials/kpi-metric.json
+```
+
+6. Run `bun run start` — expect:
+
+```
+Google Sheet: Summary: 3 cell(s) on "Dashboard"; tasks: 18 row(s) on "Juli 2026"
+```
+
+Re-running the same month **replaces** task tab content (idempotent).
+
 ## What it does
 
 1. Authenticates as the token owner (`/myself`).
@@ -80,6 +118,7 @@ Prompt steps (`month-step`, `year-step`) stay unchanged; only suggested defaults
 5. Lead time per unit: first **In Progress** → **`resolutiondate`**, counting **business days** only.
 6. Loads closed sprints from `JIRA_BOARD_ID`, keeps those with **`completeDate`** in the month, and computes capacity from business days.
 7. Prints a console summary and writes CSV.
+8. If Google Sheets env is configured, updates summary cells on the dashboard tab and writes/replaces the monthly task tab.
 
 ## Metrics
 
@@ -176,6 +215,7 @@ script-fetch-kpi/
   src/
     index.ts         # CLI entry
     cli/             # interactive prompts + flag resolution
+    sheets/          # Google Sheets scaffold (config, writer port)
     jira-client.ts   # Jira REST / Agile
     holidays.ts      # date-holidays ID + overrides
     metrics.ts       # Lead time, SP%, capacity

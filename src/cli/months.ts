@@ -17,3 +17,11 @@ export const MONTH_OPTIONS: readonly MonthOption[] = [
   { value: 11, label: 'November' },
   { value: 12, label: 'Desember' },
 ] as const
+
+const labelByValue = new Map(
+  MONTH_OPTIONS.map((option) => [option.value, option.label]),
+)
+
+export function monthNumberToLabel(month: number): string {
+  return labelByValue.get(month) ?? String(month)
+}
