@@ -82,15 +82,30 @@ After KPI fetch, the script writes to Google Sheets when env is configured:
 
 | Target | Tab | Content |
 |---|---|---|
-| Summary | `GOOGLE_SHEET_SUMMARY_TAB_NAME` (fixed) | 3 cells: SP %, avg lead time, total feedback |
+| Summary | `GOOGLE_SHEET_SUMMARY_TAB_NAME` (fixed) | 3 cells per month: SP %, avg lead time, total feedback (column = month) |
 | Tasks | Auto `{Bulan} {Tahun}` (e.g. `Juli 2026`) | Task list (mirror CSV columns); created if missing |
+
+**Summary layout (month-based columns):**
+
+| Metric | Jan | Feb | Mar | … |
+|---|---|---|---|---|
+| Story point % | E3 | F3 | G3 | … |
+| Avg lead time | E4 | F4 | G4 | … |
+| Total feedback | E6 | F6 | G6 | … |
+
+Configure in [`src/sheets/mapping.ts`](src/sheets/mapping.ts):
+
+- `startColumn` — column letter for **Januari** (default `E`)
+- `metrics.*.row` — row number per metric (default `3`, `4`, `6`)
+
+Running for August writes to `L3`, `L4`, `L6` (`E` + 7 columns).
 
 **Setup:**
 
 1. Create or open your Google Sheet with a **summary/dashboard** tab.
 2. Share the spreadsheet with your service account email (Editor).
 3. Place the service account JSON outside git (e.g. `./credentials/kpi-metric.json`).
-4. Edit summary cell addresses in [`src/sheets/mapping.ts`](src/sheets/mapping.ts) (default `B3`, `B4`, `B5`).
+4. Adjust `startColumn` and metric rows in [`src/sheets/mapping.ts`](src/sheets/mapping.ts) to match your sheet layout.
 5. Add to `.env`:
 
 ```env
@@ -102,7 +117,7 @@ GOOGLE_SERVICE_ACCOUNT_FILE=./credentials/kpi-metric.json
 6. Run `bun run start` — expect:
 
 ```
-Google Sheet: Summary: 3 cell(s) on "Dashboard"; tasks: 18 row(s) on "Juli 2026"
+Google Sheet: Summary: 3 cell(s) on "Dashboard" (Agustus → L3, L4, L6); tasks: 18 row(s) on "Agustus 2026"
 ```
 
 Re-running the same month **replaces** task tab content (idempotent).
@@ -115,10 +130,12 @@ Re-running the same month **replaces** task tab content (idempotent).
 4. For each issue:
    - **Has subtasks** → metrics from **self-assigned** subtasks only (parent SP ignored).
    - **No subtasks** → metrics from the issue itself.
-5. Lead time per unit: first **In Progress** → **`resolutiondate`**, counting **business days** only.
-6. Loads closed sprints from `JIRA_BOARD_ID`, keeps those with **`completeDate`** in the month, and computes capacity from business days.
-7. Prints a console summary and writes CSV.
-8. If Google Sheets env is configured, updates summary cells on the dashboard tab and writes/replaces the monthly task tab.
+   - **Subtask** → resolve date and lead-time end use the **parent** `resolutiondate`. If the parent is not done, the subtask is **excluded entirely** (console, CSV, Google Sheet, story points).
+5. Lead time per unit: first **In Progress** → effective **`resolutiondate`** (own date for leaf issues; parent date for subtasks), counting **business days** only.
+6. Month filter for subtasks uses the parent resolve date, not the subtask's own resolve date.
+7. Loads closed sprints from `JIRA_BOARD_ID`, keeps those with **`completeDate`** in the month, and computes capacity from business days.
+8. Prints a console summary and writes CSV.
+9. If Google Sheets env is configured, updates summary cells on the dashboard tab and writes/replaces the monthly task tab.
 
 ## Metrics
 
@@ -126,8 +143,10 @@ Re-running the same month **replaces** task tab content (idempotent).
 
 ```
 leadTimeDays = Σ dayScore for each Asia/Jakarta calendar day in
-               [In Progress, resolutiondate]
+               [In Progress, effective resolutiondate]
 ```
+
+For subtasks, effective resolutiondate is the **parent** issue's `resolutiondate`.
 
 Work windows (WIB): `08:00–12:00` + `13:00–17:00` (lunch `12:00–13:00` excluded → **8h** effective max/day).
 
@@ -139,9 +158,9 @@ Per business day (Mon–Fri, minus holidays):
 | > 0 and < 4 | 0.5 |
 | ≥ 4 | 1 |
 
-Incomplete units (missing In Progress or resolutiondate) show `N/A` in console and are excluded from CSV and average lead time.
+Incomplete units (missing In Progress or effective resolutiondate) show `N/A` in console and are excluded from CSV and average lead time. Subtasks whose parent is not resolved are excluded entirely.
 
-The console table also prints **START** / **END** as `YYYY-MM-DD HH:mm` in Asia/Jakarta (In Progress → resolutiondate).
+The console table also prints **START** / **END** as `YYYY-MM-DD HH:mm` in Asia/Jakarta (In Progress → effective resolutiondate).
 
 ### Holidays (hybrid)
 
@@ -201,7 +220,7 @@ storyPointPercentage = (totalStoryPoints / capacity) × 100
 | `link` | Issue browse URL |
 | `title` | Summary |
 | `start_date` | First In Progress (UTC date) |
-| `end_date` | resolutiondate (UTC date) |
+| `end_date` | effective resolutiondate (UTC date; parent date for subtasks) |
 | `lead_time` | Business days (In Progress → resolved) |
 | `feedback_count` | Jira Feedback Count custom field per task |
 

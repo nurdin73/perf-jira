@@ -1,22 +1,12 @@
 import type { sheets_v4 } from 'googleapis'
 import { toCsvRows } from '../csv'
 import type { TaskMetric } from '../types'
+import { columnIndexToLetter } from './column-letters'
 import { SHEET_MAPPING } from './mapping'
 import { ensureMonthlyTab } from './sheet-tabs'
 
 function quoteSheetTitle(title: string): string {
   return `'${title.replace(/'/g, "''")}'`
-}
-
-function columnIndexToLetter(index: number): string {
-  let n = index
-  let letters = ''
-  while (n > 0) {
-    const rem = (n - 1) % 26
-    letters = String.fromCharCode(65 + rem) + letters
-    n = Math.floor((n - 1) / 26)
-  }
-  return letters
 }
 
 export function buildTaskSheetValues(tasks: TaskMetric[]): string[][] {

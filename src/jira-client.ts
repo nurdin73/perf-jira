@@ -26,6 +26,7 @@ type JiraSearchIssue = {
     assignee?: { accountId?: string } | null;
     resolutiondate?: string | null;
     subtasks?: JiraSubtaskStub[];
+    parent?: { key: string };
     [key: string]: unknown;
   };
   changelog?: {
@@ -158,6 +159,7 @@ function toLeafCandidate(
   feedbackCountField: string,
   baseUrl: string,
   parentKey?: string,
+  parentResolutionDate?: Date | null,
 ): JiraIssueCandidate {
   return {
     key: issue.key,
@@ -170,6 +172,7 @@ function toLeafCandidate(
     hasSubtasks: false,
     subtasks: [],
     parentKey,
+    parentResolutionDate,
   };
 }
 
@@ -319,15 +322,28 @@ export class JiraClient {
       ),
     ];
 
-    const childrenByKey = await this.fetchIssuesByKeys(
-      childKeys,
-      storyPointsField,
-      feedbackCountField,
-    );
+    const directParentKeys = [
+      ...new Set(
+        issues
+          .filter((issue) => (issue.fields.subtasks ?? []).length === 0)
+          .map((issue) => issue.fields.parent?.key)
+          .filter((key): key is string => key != null),
+      ),
+    ];
+
+    const [childrenByKey, parentsByKey] = await Promise.all([
+      this.fetchIssuesByKeys(childKeys, storyPointsField, feedbackCountField),
+      this.fetchIssuesByKeys(
+        directParentKeys,
+        storyPointsField,
+        feedbackCountField,
+      ),
+    ]);
 
     return issues.map((issue) => {
       const stubs = issue.fields.subtasks ?? [];
       const hasSubtasks = stubs.length > 0;
+      const parentResolutionDate = readResolutionDate(issue.fields);
       const selfAssignedChildren = stubs
         .map((stub) => childrenByKey.get(stub.key))
         .filter((child): child is JiraSearchIssue => child != null)
@@ -339,8 +355,41 @@ export class JiraClient {
             feedbackCountField,
             this.config.baseUrl,
             issue.key,
+            parentResolutionDate,
           ),
         );
+
+      const directParentKey = issue.fields.parent?.key;
+      const directParent = directParentKey
+        ? parentsByKey.get(directParentKey)
+        : undefined;
+
+      if (hasSubtasks) {
+        return {
+          key: issue.key,
+          summary: issue.fields.summary ?? "",
+          storyPoints: readStoryPoints(issue.fields, storyPointsField),
+          feedbackCount: readFeedbackCount(issue.fields, feedbackCountField),
+          link: `${this.config.baseUrl}/browse/${issue.key}`,
+          statusChanges: extractStatusChanges(issue),
+          resolutionDate: parentResolutionDate,
+          hasSubtasks,
+          subtasks: selfAssignedChildren,
+        };
+      }
+
+      if (directParentKey) {
+        return toLeafCandidate(
+          issue,
+          storyPointsField,
+          feedbackCountField,
+          this.config.baseUrl,
+          directParentKey,
+          directParent
+            ? readResolutionDate(directParent.fields)
+            : null,
+        );
+      }
 
       return {
         key: issue.key,
@@ -349,9 +398,9 @@ export class JiraClient {
         feedbackCount: readFeedbackCount(issue.fields, feedbackCountField),
         link: `${this.config.baseUrl}/browse/${issue.key}`,
         statusChanges: extractStatusChanges(issue),
-        resolutionDate: readResolutionDate(issue.fields),
-        hasSubtasks,
-        subtasks: selfAssignedChildren,
+        resolutionDate: parentResolutionDate,
+        hasSubtasks: false,
+        subtasks: [],
       };
     });
   }
@@ -392,6 +441,7 @@ export class JiraClient {
       "summary",
       "assignee",
       "resolutiondate",
+      "parent",
       storyPointsField,
       feedbackCountField,
     ];

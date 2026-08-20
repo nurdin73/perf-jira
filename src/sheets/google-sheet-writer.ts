@@ -1,4 +1,5 @@
 import type { KpiSummary, TaskMetric } from '../types'
+import { monthNumberToLabel } from '../cli/months'
 import { getSheetsClient } from './client'
 import { buildSummaryUpdates } from './summary-writer'
 import { listTabTitles } from './sheet-tabs'
@@ -41,7 +42,7 @@ export class GoogleSheetWriter implements KpiSheetWriter {
         spreadsheetId: this.config.spreadsheetId,
         requestBody: {
           valueInputOption: 'USER_ENTERED',
-          data: summaryUpdates,
+          data: summaryUpdates.map(({ range, values }) => ({ range, values })),
         },
       })
     }
@@ -56,8 +57,10 @@ export class GoogleSheetWriter implements KpiSheetWriter {
 
     const parts: string[] = []
     if (summaryUpdates.length > 0) {
+      const monthLabel = monthNumberToLabel(summary.month)
+      const cells = summaryUpdates.map((update) => update.cell).join(', ')
       parts.push(
-        `Summary: ${summaryUpdates.length} cell(s) on "${this.config.summaryTabName}"`,
+        `Summary: ${summaryUpdates.length} cell(s) on "${this.config.summaryTabName}" (${monthLabel} → ${cells})`,
       )
     }
     parts.push(

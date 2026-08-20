@@ -1,14 +1,18 @@
 /** Edit cell addresses and task tab settings to match your Google Sheet layout. */
 export type SummaryCellMapping = {
-  /** A1 cell on summary tab, e.g. 'B3' */
-  cell: string;
+  /** Row number on summary tab, e.g. 3 → row 3. Column is derived from month. */
+  row: number;
 };
 
 export const SHEET_MAPPING = {
   summary: {
-    storyPointPercentage: { cell: "K3" },
-    averageLeadTimeDays: { cell: "K4" },
-    totalFeedbackCount: { cell: "K6" },
+    /** Column letter for month 1 (Januari). Month N uses column + (N - 1). */
+    startColumn: "E",
+    metrics: {
+      storyPointPercentage: { row: 3 },
+      averageLeadTimeDays: { row: 4 },
+      totalFeedbackCount: { row: 6 },
+    },
   },
   tasks: {
     headerRow: 1,

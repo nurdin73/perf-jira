@@ -329,13 +329,31 @@ export function resolveMetricUnits(issues: JiraIssueCandidate[]): JiraIssueCandi
   return unique
 }
 
+export function getEffectiveResolutionDate(
+  issue: JiraIssueCandidate,
+): Date | null {
+  if (issue.parentKey) return issue.parentResolutionDate ?? null
+  return issue.resolutionDate
+}
+
+export function isEligibleMetricUnit(
+  issue: JiraIssueCandidate,
+  year: number,
+  month: number,
+): boolean {
+  const effective = getEffectiveResolutionDate(issue)
+  if (issue.parentKey && effective == null) return false
+  return isResolvedInMonth(effective, year, month)
+}
+
 export function toTaskMetric(
   issue: JiraIssueCandidate,
   holidays: Set<string>,
 ): TaskMetric {
+  const effectiveResolutionDate = getEffectiveResolutionDate(issue)
   const { startDate, endDate } = findLeadTimeBounds(
     issue.statusChanges,
-    issue.resolutionDate,
+    effectiveResolutionDate,
   )
   const isComplete = startDate != null && endDate != null
   return {
@@ -362,10 +380,9 @@ export function buildKpiSummary(
   sprintsInMonth: JiraClosedSprint[],
   holidays: Set<string>,
 ): KpiSummary {
-  const filtered = issues.filter((issue) =>
-    isResolvedInMonth(issue.resolutionDate, year, month),
+  const metricUnits = resolveMetricUnits(issues).filter((issue) =>
+    isEligibleMetricUnit(issue, year, month),
   )
-  const metricUnits = resolveMetricUnits(filtered)
   const tasks = metricUnits.map((issue) => toTaskMetric(issue, holidays))
   const completeTasks = tasks.filter((t) => t.isComplete)
 

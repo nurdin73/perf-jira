@@ -1,10 +1,12 @@
 import type { KpiSummary } from '../types'
+import { resolveSummaryCell } from './column-letters'
 import { SHEET_MAPPING } from './mapping'
 import { formatSummaryValue, type SummaryMetricKey } from './summary-values'
 
 export type SheetValueUpdate = {
   range: string
   values: string[][]
+  cell: string
 }
 
 const CELL_PATTERN = /^[A-Z]+[0-9]+$/i
@@ -25,16 +27,19 @@ export function buildSummaryUpdates(
   summary: KpiSummary,
 ): SheetValueUpdate[] {
   const updates: SheetValueUpdate[] = []
+  const { startColumn, metrics } = SHEET_MAPPING.summary
 
-  for (const [key, mapping] of Object.entries(SHEET_MAPPING.summary) as Array<
-    [SummaryMetricKey, { cell: string }]
+  for (const [key, mapping] of Object.entries(metrics) as Array<
+    [SummaryMetricKey, { row: number }]
   >) {
-    const cell = mapping.cell?.trim()
-    if (!cell) continue
+    const row = mapping.row
+    if (!row) continue
 
+    const cell = resolveSummaryCell(startColumn, summary.month, row)
     updates.push({
       range: buildRange(summaryTabName, cell),
       values: [[formatSummaryValue(key, summary)]],
+      cell,
     })
   }
 
