@@ -20,6 +20,7 @@ function makeIssue(
     resolutionDate: new Date('2026-08-15T10:00:00.000Z'),
     hasSubtasks: false,
     subtasks: [],
+    isSubtask: false,
     ...overrides,
   }
 }
@@ -28,12 +29,25 @@ describe('getEffectiveResolutionDate', () => {
   it('returns parent resolution date for subtasks', () => {
     const parentResolved = new Date('2026-08-20T10:00:00.000Z')
     const issue = makeIssue({
+      isSubtask: true,
       parentKey: 'PARENT-1',
       parentResolutionDate: parentResolved,
       resolutionDate: new Date('2026-08-10T10:00:00.000Z'),
     })
 
     expect(getEffectiveResolutionDate(issue)).toEqual(parentResolved)
+  })
+
+  it('returns own resolution date for task under epic parent', () => {
+    const ownResolved = new Date('2026-08-21T01:59:37.578Z')
+    const issue = makeIssue({
+      isSubtask: false,
+      parentKey: 'EFAR-17',
+      parentResolutionDate: null,
+      resolutionDate: ownResolved,
+    })
+
+    expect(getEffectiveResolutionDate(issue)).toEqual(ownResolved)
   })
 
   it('returns own resolution date for leaf issues', () => {
@@ -47,6 +61,7 @@ describe('getEffectiveResolutionDate', () => {
 describe('isEligibleMetricUnit', () => {
   it('includes subtask when parent is resolved in the selected month', () => {
     const issue = makeIssue({
+      isSubtask: true,
       parentKey: 'PARENT-1',
       parentResolutionDate: new Date('2026-08-20T10:00:00.000Z'),
     })
@@ -56,6 +71,7 @@ describe('isEligibleMetricUnit', () => {
 
   it('excludes subtask when parent is unresolved', () => {
     const issue = makeIssue({
+      isSubtask: true,
       parentKey: 'PARENT-1',
       parentResolutionDate: null,
       resolutionDate: new Date('2026-08-15T10:00:00.000Z'),
@@ -63,12 +79,24 @@ describe('isEligibleMetricUnit', () => {
 
     expect(isEligibleMetricUnit(issue, 2026, 8)).toBe(false)
   })
+
+  it('includes task under unresolved epic using own resolution date', () => {
+    const issue = makeIssue({
+      isSubtask: false,
+      parentKey: 'EFAR-17',
+      parentResolutionDate: null,
+      resolutionDate: new Date('2026-08-21T01:59:37.578Z'),
+    })
+
+    expect(isEligibleMetricUnit(issue, 2026, 8)).toBe(true)
+  })
 })
 
 describe('getLeadTimeEndDate', () => {
   it('returns subtask own resolution date even when parent date differs', () => {
     const subtaskResolved = new Date('2026-08-10T10:00:00.000Z')
     const issue = makeIssue({
+      isSubtask: true,
       parentKey: 'PARENT-1',
       parentResolutionDate: new Date('2026-08-20T10:00:00.000Z'),
       resolutionDate: subtaskResolved,
@@ -91,6 +119,7 @@ describe('buildKpiSummary', () => {
     const subtaskResolved = new Date('2026-08-10T10:00:00.000Z')
     const subtask = makeIssue({
       key: 'SUB-1',
+      isSubtask: true,
       parentKey: 'PARENT-1',
       parentResolutionDate: parentResolved,
       resolutionDate: subtaskResolved,
@@ -124,6 +153,7 @@ describe('buildKpiSummary', () => {
   it('excludes subtask resolved in month when parent is not done', () => {
     const subtask = makeIssue({
       key: 'SUB-2',
+      isSubtask: true,
       parentKey: 'PARENT-2',
       parentResolutionDate: null,
       resolutionDate: new Date('2026-08-15T10:00:00.000Z'),

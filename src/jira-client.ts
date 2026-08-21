@@ -27,6 +27,7 @@ type JiraSearchIssue = {
     resolutiondate?: string | null;
     subtasks?: JiraSubtaskStub[];
     parent?: { key: string };
+    issuetype?: { name?: string; subtask?: boolean };
     [key: string]: unknown;
   };
   changelog?: {
@@ -153,6 +154,14 @@ function readResolutionDate(fields: JiraSearchIssue["fields"]): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+function readIsSubtask(fields: JiraSearchIssue["fields"]): boolean {
+  const issuetype = fields.issuetype;
+  if (!issuetype || typeof issuetype !== "object") return false;
+  const typed = issuetype as { name?: string; subtask?: boolean };
+  if (typed.subtask === true) return true;
+  return typed.name === "Sub-task";
+}
+
 function toLeafCandidate(
   issue: JiraSearchIssue,
   storyPointsField: string,
@@ -173,6 +182,7 @@ function toLeafCandidate(
     subtasks: [],
     parentKey,
     parentResolutionDate,
+    isSubtask: readIsSubtask(issue.fields),
   };
 }
 
@@ -326,6 +336,7 @@ export class JiraClient {
       ...new Set(
         issues
           .filter((issue) => (issue.fields.subtasks ?? []).length === 0)
+          .filter((issue) => readIsSubtask(issue.fields))
           .map((issue) => issue.fields.parent?.key)
           .filter((key): key is string => key != null),
       ),
@@ -375,10 +386,11 @@ export class JiraClient {
           resolutionDate: parentResolutionDate,
           hasSubtasks,
           subtasks: selfAssignedChildren,
+          isSubtask: readIsSubtask(issue.fields),
         };
       }
 
-      if (directParentKey) {
+      if (directParentKey && readIsSubtask(issue.fields)) {
         return toLeafCandidate(
           issue,
           storyPointsField,
@@ -401,6 +413,7 @@ export class JiraClient {
         resolutionDate: parentResolutionDate,
         hasSubtasks: false,
         subtasks: [],
+        isSubtask: readIsSubtask(issue.fields),
       };
     });
   }
@@ -442,6 +455,7 @@ export class JiraClient {
       "assignee",
       "resolutiondate",
       "parent",
+      "issuetype",
       storyPointsField,
       feedbackCountField,
     ];

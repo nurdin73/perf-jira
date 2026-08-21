@@ -332,7 +332,9 @@ export function resolveMetricUnits(issues: JiraIssueCandidate[]): JiraIssueCandi
 export function getEffectiveResolutionDate(
   issue: JiraIssueCandidate,
 ): Date | null {
-  if (issue.parentKey) return issue.parentResolutionDate ?? null
+  if (issue.isSubtask && issue.parentKey) {
+    return issue.parentResolutionDate ?? null
+  }
   return issue.resolutionDate
 }
 
@@ -347,7 +349,7 @@ export function isEligibleMetricUnit(
   month: number,
 ): boolean {
   const effective = getEffectiveResolutionDate(issue)
-  if (issue.parentKey && effective == null) return false
+  if (issue.isSubtask && issue.parentKey && effective == null) return false
   return isResolvedInMonth(effective, year, month)
 }
 

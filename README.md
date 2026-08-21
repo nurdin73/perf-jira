@@ -130,9 +130,10 @@ Re-running the same month **replaces** task tab content (idempotent).
 4. For each issue:
    - **Has subtasks** → metrics from **self-assigned** subtasks only (parent SP ignored).
    - **No subtasks** → metrics from the issue itself.
-   - **Subtask** → eligibility (done / story points / month filter) uses the **parent** `resolutiondate`. If the parent is not done, the subtask is **excluded entirely** (console, CSV, Google Sheet, story points).
-5. Lead time per unit: first **In Progress** → own **`resolutiondate`**, counting **business days** only. For subtasks, START / END / LEAD DAYS always come from the **subtask** (engineer/QA work), not the parent.
-6. Month filter for subtasks uses the parent resolve date; lead-time dates use the subtask resolve date.
+   - **Sub-task** (issue type) → eligibility (done / story points / month filter) uses the **parent task** `resolutiondate`. If the parent is not done, the sub-task is **excluded entirely** (console, CSV, Google Sheet, story points).
+   - **Task / Story under Epic** → uses its **own** `resolutiondate`; Epic parent status is ignored.
+5. Lead time per unit: first **In Progress** → own **`resolutiondate`**, counting **business days** only. For sub-tasks, START / END / LEAD DAYS always come from the **sub-task** (engineer/QA work), not the parent.
+6. Month filter for sub-tasks uses the parent resolve date; lead-time dates use the sub-task resolve date.
 7. Loads closed sprints from `JIRA_BOARD_ID`, keeps those with **`completeDate`** in the month, and computes capacity from business days.
 8. Prints a console summary and writes CSV.
 9. If Google Sheets env is configured, updates summary cells on the dashboard tab and writes/replaces the monthly task tab.
@@ -146,7 +147,7 @@ leadTimeDays = Σ dayScore for each Asia/Jakarta calendar day in
                [In Progress, own resolutiondate]
 ```
 
-For subtasks, START / END / lead time use the **subtask** issue's own changelog and `resolutiondate`. Parent resolve date is used only for eligibility and story-point counting.
+For sub-tasks, START / END / lead time use the **sub-task** issue's own changelog and `resolutiondate`. Parent resolve date is used only for eligibility and story-point counting on **Sub-task** issue types (not Epic links).
 
 Work windows (WIB): `08:00–12:00` + `13:00–17:00` (lunch `12:00–13:00` excluded → **8h** effective max/day).
 
@@ -158,9 +159,9 @@ Per business day (Mon–Fri, minus holidays):
 | > 0 and < 4 | 0.5 |
 | ≥ 4 | 1 |
 
-Incomplete units (missing In Progress or own resolutiondate) show `N/A` in console and are excluded from CSV and average lead time. Subtasks whose parent is not resolved are excluded entirely.
+Incomplete units (missing In Progress or own resolutiondate) show `N/A` in console and are excluded from CSV and average lead time. Sub-tasks whose parent task is not resolved are excluded entirely.
 
-The console table also prints **START** / **END** as `YYYY-MM-DD HH:mm` in Asia/Jakarta (subtask In Progress → subtask resolutiondate).
+The console table also prints **START** / **END** as `YYYY-MM-DD HH:mm` in Asia/Jakarta (sub-task In Progress → sub-task resolutiondate).
 
 ### Holidays (hybrid)
 

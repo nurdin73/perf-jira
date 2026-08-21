@@ -24,8 +24,10 @@ export type JiraIssueCandidate = {
   /** Self-assigned direct subtasks only; empty when leaf or none assigned to self. */
   subtasks: JiraIssueCandidate[]
   parentKey?: string
-  /** Parent resolutiondate; set when issue is a subtask. */
+  /** Parent resolutiondate; set when issue is a Sub-task. */
   parentResolutionDate?: Date | null
+  /** True when Jira issuetype is Sub-task. */
+  isSubtask: boolean
 }
 
 export type TaskMetric = {
