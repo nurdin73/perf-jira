@@ -46,7 +46,7 @@ export function findFirstInProgressAt(changes: JiraStatusChange[]): Date | null 
 }
 
 /**
- * Lead time bounds: start = first In Progress (changelog), end = resolutiondate.
+ * Lead time bounds: start = first In Progress (changelog), end = own resolutiondate.
  */
 export function findLeadTimeBounds(
   changes: JiraStatusChange[],
@@ -336,6 +336,11 @@ export function getEffectiveResolutionDate(
   return issue.resolutionDate
 }
 
+/** Lead-time end date always uses the metric unit's own resolutiondate. */
+export function getLeadTimeEndDate(issue: JiraIssueCandidate): Date | null {
+  return issue.resolutionDate
+}
+
 export function isEligibleMetricUnit(
   issue: JiraIssueCandidate,
   year: number,
@@ -350,10 +355,9 @@ export function toTaskMetric(
   issue: JiraIssueCandidate,
   holidays: Set<string>,
 ): TaskMetric {
-  const effectiveResolutionDate = getEffectiveResolutionDate(issue)
   const { startDate, endDate } = findLeadTimeBounds(
     issue.statusChanges,
-    effectiveResolutionDate,
+    getLeadTimeEndDate(issue),
   )
   const isComplete = startDate != null && endDate != null
   return {

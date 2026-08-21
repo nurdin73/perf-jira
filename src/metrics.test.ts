@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import {
   buildKpiSummary,
   getEffectiveResolutionDate,
+  getLeadTimeEndDate,
   isEligibleMetricUnit,
 } from './metrics'
 import type { JiraIssueCandidate } from './types'
@@ -64,14 +65,35 @@ describe('isEligibleMetricUnit', () => {
   })
 })
 
+describe('getLeadTimeEndDate', () => {
+  it('returns subtask own resolution date even when parent date differs', () => {
+    const subtaskResolved = new Date('2026-08-10T10:00:00.000Z')
+    const issue = makeIssue({
+      parentKey: 'PARENT-1',
+      parentResolutionDate: new Date('2026-08-20T10:00:00.000Z'),
+      resolutionDate: subtaskResolved,
+    })
+
+    expect(getLeadTimeEndDate(issue)).toEqual(subtaskResolved)
+  })
+
+  it('returns own resolution date for leaf issues', () => {
+    const ownResolved = new Date('2026-08-15T10:00:00.000Z')
+    const issue = makeIssue({ resolutionDate: ownResolved })
+
+    expect(getLeadTimeEndDate(issue)).toEqual(ownResolved)
+  })
+})
+
 describe('buildKpiSummary', () => {
-  it('counts parent-expanded subtask using parent end date and story points', () => {
+  it('counts parent-expanded subtask using subtask end date for lead time', () => {
     const parentResolved = new Date('2026-08-20T10:00:00.000Z')
+    const subtaskResolved = new Date('2026-08-10T10:00:00.000Z')
     const subtask = makeIssue({
       key: 'SUB-1',
       parentKey: 'PARENT-1',
       parentResolutionDate: parentResolved,
-      resolutionDate: new Date('2026-08-10T10:00:00.000Z'),
+      resolutionDate: subtaskResolved,
       storyPoints: 5,
       statusChanges: [
         {
@@ -92,7 +114,10 @@ describe('buildKpiSummary', () => {
 
     expect(summary.tasks).toHaveLength(1)
     expect(summary.tasks[0]?.key).toBe('SUB-1')
-    expect(summary.tasks[0]?.endDate).toEqual(parentResolved)
+    expect(summary.tasks[0]?.endDate).toEqual(subtaskResolved)
+    expect(summary.tasks[0]?.startDate).toEqual(
+      new Date('2026-08-05T02:00:00.000Z'),
+    )
     expect(summary.totalStoryPoints).toBe(5)
   })
 
