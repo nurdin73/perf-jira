@@ -93,7 +93,7 @@ function printSummary(
   console.log(`Closed sprints in month: ${summary.closedSprintCount}`);
   for (const sprint of summary.closedSprints) {
     console.log(
-      `  - ${sprint.name}  complete ${formatJakartaDate(sprint.completeDate)}  (${formatJakartaDate(sprint.startDate)} → ${formatJakartaDate(sprint.endDate)})`,
+      `  - ${sprint.name}  complete ${formatJakartaDate(sprint.completeDate)}  (${formatJakartaDate(sprint.startDate)} → ${formatJakartaDate(sprint.endDate)})  ${sprint.workingDays} working days`,
     );
   }
   console.log(

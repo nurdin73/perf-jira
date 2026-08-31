@@ -39,6 +39,10 @@ export type JiraClosedSprint = {
   completeDate: Date | null
 }
 
+export type ClosedSprintMetric = JiraClosedSprint & {
+  workingDays: number
+}
+
 export type TaskMetric = {
   key: string
   title: string
@@ -62,7 +66,7 @@ export type KpiSummary = {
   totalStoryPoints: number
   totalFeedbackCount: number
   closedSprintCount: number
-  closedSprints: JiraClosedSprint[]
+  closedSprints: ClosedSprintMetric[]
   totalWorkingDays: number
   capacityStoryPoints: number
   capacitySource: 'sprints' | 'month'

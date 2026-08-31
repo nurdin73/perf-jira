@@ -10,6 +10,7 @@ import {
   monthWindow,
 } from './constants'
 import type {
+  ClosedSprintMetric,
   JiraClosedSprint,
   JiraIssueCandidate,
   JiraStatusChange,
@@ -273,6 +274,16 @@ export type CapacityResult = {
   excludedHolidayDays: number
 }
 
+export function sprintWorkingDays(
+  sprint: JiraClosedSprint,
+  holidays: Set<string>,
+): number {
+  if (!sprint.startDate) return 0
+  const end = sprint.endDate ?? sprint.completeDate
+  if (!end) return 0
+  return countBusinessDays(sprint.startDate, end, holidays)
+}
+
 export function resolveCapacityFromSprints(
   sprintsInMonth: JiraClosedSprint[],
   holidays: Set<string>,
@@ -290,7 +301,7 @@ export function resolveCapacityFromSprints(
     if (!sprint.startDate) continue
     const end = sprint.endDate ?? sprint.completeDate
     if (!end) continue
-    totalWorkingDays += countBusinessDays(sprint.startDate, end, holidays)
+    totalWorkingDays += sprintWorkingDays(sprint, holidays)
     for (const key of collectExcludedHolidayKeys(sprint.startDate, end, holidays)) {
       excludedKeys.add(key)
     }
@@ -443,11 +454,16 @@ export function buildKpiSummary(
     totalStoryPoints,
     totalFeedbackCount,
     closedSprintCount: capacity.closedSprintCount,
-    closedSprints: [...sprintsInMonth].sort((a, b) => {
-      const aTime = a.completeDate?.getTime() ?? 0
-      const bTime = b.completeDate?.getTime() ?? 0
-      return aTime - bTime
-    }),
+    closedSprints: [...sprintsInMonth]
+      .sort((a, b) => {
+        const aTime = a.completeDate?.getTime() ?? 0
+        const bTime = b.completeDate?.getTime() ?? 0
+        return aTime - bTime
+      })
+      .map((sprint): ClosedSprintMetric => ({
+        ...sprint,
+        workingDays: sprintWorkingDays(sprint, holidays),
+      })),
     totalWorkingDays: capacity.totalWorkingDays,
     capacityStoryPoints: capacity.capacityStoryPoints,
     capacitySource: capacity.capacitySource,

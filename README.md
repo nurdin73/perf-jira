@@ -219,7 +219,7 @@ storyPointPercentage = (totalStoryPoints / capacity) × 100
 - If `endDate` is missing → use `completeDate`
 - If no closed sprints / zero working days → capacity from **month business days** minus holidays: `businessDaysInMonth × dailyRate` (with a warning)
 - Console shows `Holidays excluded (capacity)` for weekdays removed from the counted range
-- Console lists each closed sprint name with complete / start / end dates (Asia/Jakarta)
+- Console lists each closed sprint name with complete / start / end dates and working days (full sprint `start → end`, Asia/Jakarta)
 
 ### CSV columns
 

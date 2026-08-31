@@ -6,6 +6,7 @@ import {
   getLeadTimeEndDate,
   isEligibleMetricUnit,
   resolveCapacityFromSprints,
+  sprintWorkingDays,
 } from './metrics'
 import type { JiraIssueCandidate } from './types'
 
@@ -239,6 +240,10 @@ describe('buildKpiSummary', () => {
     expect(summary.closedSprints.map((sprint) => sprint.name)).toEqual([
       'Sprint 14',
       'Sprint 15',
+    ])
+    expect(summary.closedSprints.map((sprint) => sprint.workingDays)).toEqual([
+      sprintWorkingDays(earlier, new Set()),
+      sprintWorkingDays(later, new Set()),
     ])
   })
 })
