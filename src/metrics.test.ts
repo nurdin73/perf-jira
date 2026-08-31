@@ -147,6 +147,7 @@ describe('buildKpiSummary', () => {
 
     expect(summary.tasks).toHaveLength(1)
     expect(summary.tasks[0]?.key).toBe('SUB-1')
+    expect(summary.tasks[0]?.parentKey).toBe('PARENT-1')
     expect(summary.tasks[0]?.workType).toBe('Sub-task')
     expect(summary.tasks[0]?.endDate).toEqual(subtaskResolved)
     expect(summary.tasks[0]?.startDate).toEqual(
@@ -265,5 +266,28 @@ describe('resolveCapacityFromSprints', () => {
     expect(capacity.capacityStoryPoints).toBe(
       capacity.totalWorkingDays * dailyStoryPointRate(200),
     )
+  })
+
+  it('uses capacity minus deduction as the daily rate base', () => {
+    const capacity = resolveCapacityFromSprints(
+      [
+        {
+          id: 1,
+          name: 'Sprint 1',
+          startDate: new Date('2026-08-03T05:00:00.000Z'),
+          endDate: new Date('2026-08-13T05:00:00.000Z'),
+          completeDate: new Date('2026-08-13T05:00:00.000Z'),
+        },
+      ],
+      new Set(),
+      2026,
+      8,
+      400,
+      100,
+    )
+
+    expect(capacity.capacitySource).toBe('sprints')
+    expect(capacity.totalWorkingDays).toBe(9)
+    expect(capacity.capacityStoryPoints).toBe(300)
   })
 })

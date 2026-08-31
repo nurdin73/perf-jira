@@ -10,6 +10,13 @@ export function isValidCapacity(capacity: number): boolean {
   return Number.isInteger(capacity) && capacity >= 1
 }
 
+export function isValidDeduction(
+  deduction: number,
+  capacity: number,
+): boolean {
+  return Number.isInteger(deduction) && deduction >= 0 && deduction < capacity
+}
+
 export function parseMonthFlag(value: string): number | undefined {
   const month = Number(value)
   return isValidMonth(month) ? month : undefined
@@ -23,4 +30,9 @@ export function parseYearFlag(value: string): number | undefined {
 export function parseCapacityFlag(value: string): number | undefined {
   const capacity = Number(value)
   return isValidCapacity(capacity) ? capacity : undefined
+}
+
+export function parseDeductionFlag(value: string): number | undefined {
+  const deduction = Number(value)
+  return Number.isInteger(deduction) && deduction >= 0 ? deduction : undefined
 }

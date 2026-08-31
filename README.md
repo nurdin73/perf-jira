@@ -46,12 +46,12 @@ Sheets integration activates when **all three** `GOOGLE_*` variables are set. Mo
 bun run start
 ```
 
-Prompts ask for **bulan** (interactive select via `@clack/prompts`), **tahun** (text input), and **story point capacity** (default `400`). Default bulan/tahun = current period (Asia/Jakarta).
+Prompts ask for **bulan** (interactive select via `@clack/prompts`), **tahun** (text input), **story point capacity** (default `400`), and **capacity deduction per sprint** (default `0`). Default bulan/tahun = current period (Asia/Jakarta).
 
 ### Non-interactive (flags)
 
 ```bash
-bun run start -- --month <1-12> --year <YYYY> [--capacity <n>] [--out <path>]
+bun run start -- --month <1-12> --year <YYYY> [--capacity <n>] [--deduction <n>] [--out <path>]
 ```
 
 Examples:
@@ -60,11 +60,13 @@ Examples:
 bun run start
 bun run start -- --month 7 --year 2026
 bun run start -- --month 7 --year 2026 --capacity 350
+bun run start -- --month 7 --year 2026 --capacity 400 --deduction 100
 bun run start -- --month 7 --year 2026 --out ./reports/kpi-2026-07.csv
 ```
 
 - `--month` and `--year` skip the corresponding prompt when provided
 - `--capacity` sets sprint story-point capacity (default `400` when omitted)
+- `--deduction` subtracts from that capacity before the daily rate (default `0`; must be `< capacity`)
 - Interactive month selection always resolves to `month: number` (1–12) internally
 
 Default CSV path: `kpi-YYYY-MM.csv` in the current directory.
@@ -76,7 +78,7 @@ CLI resolution lives in `src/cli/`. To plug in external defaults (e.g. Google Sh
 1. Implement `PeriodDefaultsSource` in `src/cli/sources/`
 2. Register it in `src/cli/resolve-args.ts` instead of `StaticPeriodDefaultsSource`
 
-Prompt steps (`month-step`, `year-step`, `capacity-step`) stay unchanged; only suggested defaults change.
+Prompt steps (`month-step`, `year-step`, `capacity-step`, `deduction-step`) stay unchanged; only suggested defaults change.
 
 ### Google Sheets
 
@@ -163,7 +165,7 @@ Per business day (Mon–Fri, minus holidays):
 
 Incomplete units (missing In Progress or own resolutiondate) show `N/A` in console and are excluded from CSV and average lead time. Sub-tasks whose parent task is not resolved are excluded entirely.
 
-The console table also prints **TYPE** (`issuetype.name`) and **START** / **END** as `YYYY-MM-DD HH:mm` in Asia/Jakarta (sub-task In Progress → sub-task resolutiondate).
+The console table also prints **PARENT** (parent issue key for Sub-tasks, otherwise `-`), **TYPE** (`issuetype.name`), and **START** / **END** as `YYYY-MM-DD HH:mm` in Asia/Jakarta (sub-task In Progress → sub-task resolutiondate).
 
 ### Holidays (hybrid)
 
@@ -205,12 +207,13 @@ totalFeedbackCount = Σ feedbackCount on metric units
 ### Capacity & story point %
 
 ```
-dailyRate = storyPointCapacity / 9
+dailyRate = (storyPointCapacity − deduction) / 9
 capacity  = Σ businessDays(sprint.startDate → sprint.endDate) × dailyRate
 storyPointPercentage = (totalStoryPoints / capacity) × 100
 ```
 
 - `storyPointCapacity` = capacity for a **9 working-day** sprint (prompt / `--capacity`, default `400`)
+- `deduction` = subtracted per sprint before the daily rate (prompt / `--deduction`, default `0`; e.g. `400 − 100` → `300` per 9-day sprint)
 - Business days = Monday–Friday (Asia/Jakarta) minus hybrid holidays (inclusive sprint range)
 - Uses the same Jakarta calendar and holiday set as lead-time calculation
 - If `endDate` is missing → use `completeDate`
@@ -252,9 +255,10 @@ script-fetch-kpi/
 
 | Command | Description |
 | --- | --- |
-| `bun run start` | Run KPI fetch (interactive month/year/capacity) |
-| `bun run start -- --month M --year Y` | Run KPI fetch (non-interactive, capacity 400) |
+| `bun run start` | Run KPI fetch (interactive month/year/capacity/deduction) |
+| `bun run start -- --month M --year Y` | Run KPI fetch (non-interactive, capacity 400, deduction 0) |
 | `bun run start -- --month M --year Y --capacity N` | Run KPI fetch (non-interactive, custom capacity) |
+| `bun run start -- --month M --year Y --capacity N --deduction D` | Run KPI fetch (non-interactive, capacity minus deduction) |
 | `bun run typecheck` | TypeScript check |
 
 ## Notes

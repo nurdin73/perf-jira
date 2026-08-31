@@ -279,8 +279,9 @@ export function resolveCapacityFromSprints(
   year: number,
   month: number,
   storyPointCapacity: number = STORY_POINT_CAPACITY,
+  capacityDeduction: number = 0,
 ): CapacityResult {
-  const dailyRate = dailyStoryPointRate(storyPointCapacity)
+  const dailyRate = dailyStoryPointRate(storyPointCapacity - capacityDeduction)
   const closedSprintCount = sprintsInMonth.length
 
   let totalWorkingDays = 0
@@ -395,6 +396,7 @@ export function buildKpiSummary(
   sprintsInMonth: JiraClosedSprint[],
   holidays: Set<string>,
   storyPointCapacity: number = STORY_POINT_CAPACITY,
+  capacityDeduction: number = 0,
 ): KpiSummary {
   const metricUnits = resolveMetricUnits(issues).filter((issue) =>
     isEligibleMetricUnit(issue, year, month),
@@ -416,6 +418,7 @@ export function buildKpiSummary(
     year,
     month,
     storyPointCapacity,
+    capacityDeduction,
   )
   const storyPointPercentage =
     capacity.capacityStoryPoints > 0

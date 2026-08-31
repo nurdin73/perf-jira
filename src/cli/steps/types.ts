@@ -5,6 +5,7 @@ export type PromptContext = {
   year?: number
   out?: string
   storyPointCapacity?: number
+  capacityDeduction?: number
 }
 
 export type PromptStep = {

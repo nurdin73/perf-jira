@@ -85,4 +85,5 @@ export type CliArgs = {
   year: number
   out: string
   storyPointCapacity: number
+  capacityDeduction: number
 }

@@ -5,20 +5,27 @@ import { closePrompt } from './prompt'
 import { StaticPeriodDefaultsSource } from './sources/static-source'
 import type { PeriodDefaults } from './sources/types'
 import { askCapacityStep } from './steps/capacity-step'
+import { askDeductionStep } from './steps/deduction-step'
 import { askMonthStep } from './steps/month-step'
 import type { PromptContext } from './steps/types'
 import { askYearStep } from './steps/year-step'
-import { isValidCapacity, isValidMonth, isValidYear } from './validate'
+import {
+  isValidCapacity,
+  isValidDeduction,
+  isValidMonth,
+  isValidYear,
+} from './validate'
 
 export function printUsage(): void {
   console.log(`Usage:
   bun run start
-  bun run start -- --month <1-12> --year <YYYY> [--capacity <n>] [--out <path>]
+  bun run start -- --month <1-12> --year <YYYY> [--capacity <n>] [--deduction <n>] [--out <path>]
 
 Examples:
   bun run start
   bun run start -- --month 7 --year 2026
   bun run start -- --month 7 --year 2026 --capacity 350
+  bun run start -- --month 7 --year 2026 --capacity 400 --deduction 100
   bun run start -- --month 7 --year 2026 --out ./reports/kpi-2026-07.csv
 `)
 }
@@ -29,6 +36,7 @@ function flagsToContext(flags: ParsedFlags): PromptContext {
     year: flags.year,
     out: flags.out,
     storyPointCapacity: flags.storyPointCapacity,
+    capacityDeduction: flags.capacityDeduction,
   }
 }
 
@@ -47,6 +55,7 @@ async function runMissingSteps(
     ctx = await askMonthStep(ctx, defaults)
     ctx = await askYearStep(ctx, defaults)
     ctx = await askCapacityStep(ctx, defaults)
+    ctx = await askDeductionStep(ctx, defaults)
     return ctx
   } finally {
     await closePrompt()
@@ -56,6 +65,7 @@ async function runMissingSteps(
 function buildCliArgs(ctx: PromptContext): CliArgs {
   const { month, year, out } = ctx
   const storyPointCapacity = ctx.storyPointCapacity ?? STORY_POINT_CAPACITY
+  const capacityDeduction = ctx.capacityDeduction ?? 0
 
   if (month == null || year == null || !isValidMonth(month) || !isValidYear(year)) {
     printUsage()
@@ -67,12 +77,20 @@ function buildCliArgs(ctx: PromptContext): CliArgs {
     throw new Error('Invalid --capacity (must be an integer >= 1)')
   }
 
+  if (!isValidDeduction(capacityDeduction, storyPointCapacity)) {
+    printUsage()
+    throw new Error(
+      `Invalid --deduction (must be an integer 0–${storyPointCapacity - 1})`,
+    )
+  }
+
   const paddedMonth = String(month).padStart(2, '0')
   return {
     month,
     year,
     out: out ?? `kpi-${year}-${paddedMonth}.csv`,
     storyPointCapacity,
+    capacityDeduction,
   }
 }
 
