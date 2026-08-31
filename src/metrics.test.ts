@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'bun:test'
 import {
   buildKpiSummary,
+  dailyStoryPointRate,
   getEffectiveResolutionDate,
   getLeadTimeEndDate,
   isEligibleMetricUnit,
+  resolveCapacityFromSprints,
 } from './metrics'
 import type { JiraIssueCandidate } from './types'
 
@@ -13,6 +15,7 @@ function makeIssue(
   return {
     key: 'TEST-1',
     summary: 'Test issue',
+    workType: 'Task',
     storyPoints: 3,
     feedbackCount: 0,
     link: 'https://example.atlassian.net/browse/TEST-1',
@@ -123,6 +126,7 @@ describe('buildKpiSummary', () => {
       parentKey: 'PARENT-1',
       parentResolutionDate: parentResolved,
       resolutionDate: subtaskResolved,
+      workType: 'Sub-task',
       storyPoints: 5,
       statusChanges: [
         {
@@ -143,6 +147,7 @@ describe('buildKpiSummary', () => {
 
     expect(summary.tasks).toHaveLength(1)
     expect(summary.tasks[0]?.key).toBe('SUB-1')
+    expect(summary.tasks[0]?.workType).toBe('Sub-task')
     expect(summary.tasks[0]?.endDate).toEqual(subtaskResolved)
     expect(summary.tasks[0]?.startDate).toEqual(
       new Date('2026-08-05T02:00:00.000Z'),
@@ -164,5 +169,101 @@ describe('buildKpiSummary', () => {
 
     expect(summary.tasks).toHaveLength(0)
     expect(summary.totalStoryPoints).toBe(0)
+  })
+
+  it('uses the provided story point capacity for the month fallback rate', () => {
+    const issue = makeIssue({ storyPoints: 10 })
+    const summary = buildKpiSummary(
+      [issue],
+      2026,
+      8,
+      'user',
+      [],
+      new Set(),
+      200,
+    )
+
+    expect(summary.capacitySource).toBe('month')
+    expect(summary.capacityStoryPoints).toBe(
+      summary.totalWorkingDays * dailyStoryPointRate(200),
+    )
+    expect(summary.storyPointPercentage).toBe(
+      (10 / summary.capacityStoryPoints) * 100,
+    )
+  })
+
+  it('carries work type from the metric unit to the task row', () => {
+    const issue = makeIssue({
+      workType: 'Bug',
+      statusChanges: [
+        {
+          from: 'To Do',
+          to: 'In Progress',
+          at: new Date('2026-08-05T02:00:00.000Z'),
+        },
+      ],
+    })
+
+    const summary = buildKpiSummary([issue], 2026, 8, 'user', [], new Set())
+
+    expect(summary.tasks[0]?.workType).toBe('Bug')
+  })
+
+  it('lists closed sprints sorted by completeDate', () => {
+    const later = {
+      id: 2,
+      name: 'Sprint 15',
+      startDate: new Date('2026-08-10T01:00:00.000Z'),
+      endDate: new Date('2026-08-21T17:00:00.000Z'),
+      completeDate: new Date('2026-08-21T17:00:00.000Z'),
+    }
+    const earlier = {
+      id: 1,
+      name: 'Sprint 14',
+      startDate: new Date('2026-07-29T01:00:00.000Z'),
+      endDate: new Date('2026-08-07T17:00:00.000Z'),
+      completeDate: new Date('2026-08-07T17:00:00.000Z'),
+    }
+
+    const summary = buildKpiSummary(
+      [],
+      2026,
+      8,
+      'user',
+      [later, earlier],
+      new Set(),
+    )
+
+    expect(summary.closedSprintCount).toBe(2)
+    expect(summary.closedSprints.map((sprint) => sprint.name)).toEqual([
+      'Sprint 14',
+      'Sprint 15',
+    ])
+  })
+})
+
+describe('resolveCapacityFromSprints', () => {
+  it('scales sprint capacity from the given story point capacity', () => {
+    const capacity = resolveCapacityFromSprints(
+      [
+        {
+          id: 1,
+          name: 'Sprint 1',
+          startDate: new Date('2026-08-03T01:00:00.000Z'),
+          endDate: new Date('2026-08-13T17:00:00.000Z'),
+          completeDate: new Date('2026-08-13T17:00:00.000Z'),
+        },
+      ],
+      new Set(),
+      2026,
+      8,
+      200,
+    )
+
+    expect(capacity.capacitySource).toBe('sprints')
+    expect(capacity.usedDefaultCapacity).toBe(false)
+    expect(capacity.capacityStoryPoints).toBe(
+      capacity.totalWorkingDays * dailyStoryPointRate(200),
+    )
   })
 })

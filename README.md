@@ -46,12 +46,12 @@ Sheets integration activates when **all three** `GOOGLE_*` variables are set. Mo
 bun run start
 ```
 
-Prompts ask for **bulan** (interactive select via `@clack/prompts`) and **tahun** (text input). Default bulan/tahun = current period (Asia/Jakarta).
+Prompts ask for **bulan** (interactive select via `@clack/prompts`), **tahun** (text input), and **story point capacity** (default `400`). Default bulan/tahun = current period (Asia/Jakarta).
 
 ### Non-interactive (flags)
 
 ```bash
-bun run start -- --month <1-12> --year <YYYY> [--out <path>]
+bun run start -- --month <1-12> --year <YYYY> [--capacity <n>] [--out <path>]
 ```
 
 Examples:
@@ -59,10 +59,12 @@ Examples:
 ```bash
 bun run start
 bun run start -- --month 7 --year 2026
+bun run start -- --month 7 --year 2026 --capacity 350
 bun run start -- --month 7 --year 2026 --out ./reports/kpi-2026-07.csv
 ```
 
 - `--month` and `--year` skip the corresponding prompt when provided
+- `--capacity` sets sprint story-point capacity (default `400` when omitted)
 - Interactive month selection always resolves to `month: number` (1–12) internally
 
 Default CSV path: `kpi-YYYY-MM.csv` in the current directory.
@@ -74,7 +76,7 @@ CLI resolution lives in `src/cli/`. To plug in external defaults (e.g. Google Sh
 1. Implement `PeriodDefaultsSource` in `src/cli/sources/`
 2. Register it in `src/cli/resolve-args.ts` instead of `StaticPeriodDefaultsSource`
 
-Prompt steps (`month-step`, `year-step`) stay unchanged; only suggested defaults change.
+Prompt steps (`month-step`, `year-step`, `capacity-step`) stay unchanged; only suggested defaults change.
 
 ### Google Sheets
 
@@ -135,7 +137,7 @@ Re-running the same month **replaces** task tab content (idempotent).
 5. Lead time per unit: first **In Progress** → own **`resolutiondate`**, counting **business days** only. For sub-tasks, START / END / LEAD DAYS always come from the **sub-task** (engineer/QA work), not the parent.
 6. Month filter for sub-tasks uses the parent resolve date; lead-time dates use the sub-task resolve date.
 7. Loads closed sprints from `JIRA_BOARD_ID`, keeps those with **`completeDate`** in the month, and computes capacity from business days.
-8. Prints a console summary and writes CSV.
+8. Prints a console summary (work type per task, each closed sprint name + dates) and writes CSV.
 9. If Google Sheets env is configured, updates summary cells on the dashboard tab and writes/replaces the monthly task tab.
 
 ## Metrics
@@ -161,7 +163,7 @@ Per business day (Mon–Fri, minus holidays):
 
 Incomplete units (missing In Progress or own resolutiondate) show `N/A` in console and are excluded from CSV and average lead time. Sub-tasks whose parent task is not resolved are excluded entirely.
 
-The console table also prints **START** / **END** as `YYYY-MM-DD HH:mm` in Asia/Jakarta (sub-task In Progress → sub-task resolutiondate).
+The console table also prints **TYPE** (`issuetype.name`) and **START** / **END** as `YYYY-MM-DD HH:mm` in Asia/Jakarta (sub-task In Progress → sub-task resolutiondate).
 
 ### Holidays (hybrid)
 
@@ -181,6 +183,7 @@ Example [`holidays.json`](holidays.json):
 - `add` — company / cuti bersama days missing from the library
 - `remove` — library dates that should not count as off for your team
 - File is optional; if missing, library dates only are used
+- Library dates use the Indonesia calendar day from `date-holidays` (`YYYY-MM-DD`), not the UTC day of midnight Asia/Jakarta
 - The CLI summary lists holidays that fall in the selected month (date + name)
 
 ### Story points
@@ -202,17 +205,18 @@ totalFeedbackCount = Σ feedbackCount on metric units
 ### Capacity & story point %
 
 ```
-dailyRate = 400 / 9
+dailyRate = storyPointCapacity / 9
 capacity  = Σ businessDays(sprint.startDate → sprint.endDate) × dailyRate
 storyPointPercentage = (totalStoryPoints / capacity) × 100
 ```
 
-- `400` = capacity for a **9 working-day** sprint
+- `storyPointCapacity` = capacity for a **9 working-day** sprint (prompt / `--capacity`, default `400`)
 - Business days = Monday–Friday (Asia/Jakarta) minus hybrid holidays (inclusive sprint range)
 - Uses the same Jakarta calendar and holiday set as lead-time calculation
 - If `endDate` is missing → use `completeDate`
 - If no closed sprints / zero working days → capacity from **month business days** minus holidays: `businessDaysInMonth × dailyRate` (with a warning)
 - Console shows `Holidays excluded (capacity)` for weekdays removed from the counted range
+- Console lists each closed sprint name with complete / start / end dates (Asia/Jakarta)
 
 ### CSV columns
 
@@ -248,8 +252,9 @@ script-fetch-kpi/
 
 | Command | Description |
 | --- | --- |
-| `bun run start` | Run KPI fetch (interactive month/year) |
-| `bun run start -- --month M --year Y` | Run KPI fetch (non-interactive) |
+| `bun run start` | Run KPI fetch (interactive month/year/capacity) |
+| `bun run start -- --month M --year Y` | Run KPI fetch (non-interactive, capacity 400) |
+| `bun run start -- --month M --year Y --capacity N` | Run KPI fetch (non-interactive, custom capacity) |
 | `bun run typecheck` | TypeScript check |
 
 ## Notes

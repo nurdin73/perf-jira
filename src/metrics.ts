@@ -1,5 +1,4 @@
 import {
-  DAILY_STORY_POINT_RATE,
   HALF_DAY_HOUR_THRESHOLD,
   IN_PROGRESS_ALIASES,
   lastDayOfMonth,
@@ -7,6 +6,7 @@ import {
   WORKDAY_AFTERNOON,
   WORKDAY_MORNING,
   WORKDAY_UTC_OFFSET_HOURS,
+  WORKING_DAYS_PER_CAPACITY,
   monthWindow,
 } from './constants'
 import type {
@@ -17,7 +17,13 @@ import type {
   TaskMetric,
 } from './types'
 
-export { STORY_POINT_CAPACITY, DAILY_STORY_POINT_RATE }
+export { STORY_POINT_CAPACITY }
+
+export function dailyStoryPointRate(
+  storyPointCapacity: number = STORY_POINT_CAPACITY,
+): number {
+  return storyPointCapacity / WORKING_DAYS_PER_CAPACITY
+}
 
 const JAKARTA_OFFSET_MS = WORKDAY_UTC_OFFSET_HOURS * 60 * 60 * 1000
 
@@ -272,7 +278,9 @@ export function resolveCapacityFromSprints(
   holidays: Set<string>,
   year: number,
   month: number,
+  storyPointCapacity: number = STORY_POINT_CAPACITY,
 ): CapacityResult {
+  const dailyRate = dailyStoryPointRate(storyPointCapacity)
   const closedSprintCount = sprintsInMonth.length
 
   let totalWorkingDays = 0
@@ -295,7 +303,7 @@ export function resolveCapacityFromSprints(
     return {
       closedSprintCount,
       totalWorkingDays: monthWorkingDays,
-      capacityStoryPoints: monthWorkingDays * DAILY_STORY_POINT_RATE,
+      capacityStoryPoints: monthWorkingDays * dailyRate,
       usedDefaultCapacity: true,
       capacitySource: 'month',
       excludedHolidayDays: monthExcluded.size,
@@ -305,7 +313,7 @@ export function resolveCapacityFromSprints(
   return {
     closedSprintCount,
     totalWorkingDays,
-    capacityStoryPoints: totalWorkingDays * DAILY_STORY_POINT_RATE,
+    capacityStoryPoints: totalWorkingDays * dailyRate,
     usedDefaultCapacity: false,
     capacitySource: 'sprints',
     excludedHolidayDays: excludedKeys.size,
@@ -365,6 +373,7 @@ export function toTaskMetric(
   return {
     key: issue.key,
     title: issue.summary,
+    workType: issue.workType,
     link: issue.link,
     storyPoints: issue.storyPoints,
     feedbackCount: issue.feedbackCount,
@@ -385,6 +394,7 @@ export function buildKpiSummary(
   userLabel: string,
   sprintsInMonth: JiraClosedSprint[],
   holidays: Set<string>,
+  storyPointCapacity: number = STORY_POINT_CAPACITY,
 ): KpiSummary {
   const metricUnits = resolveMetricUnits(issues).filter((issue) =>
     isEligibleMetricUnit(issue, year, month),
@@ -400,7 +410,13 @@ export function buildKpiSummary(
     return sum + (issue.feedbackCount ?? 0)
   }, 0)
 
-  const capacity = resolveCapacityFromSprints(sprintsInMonth, holidays, year, month)
+  const capacity = resolveCapacityFromSprints(
+    sprintsInMonth,
+    holidays,
+    year,
+    month,
+    storyPointCapacity,
+  )
   const storyPointPercentage =
     capacity.capacityStoryPoints > 0
       ? (totalStoryPoints / capacity.capacityStoryPoints) * 100
@@ -424,6 +440,11 @@ export function buildKpiSummary(
     totalStoryPoints,
     totalFeedbackCount,
     closedSprintCount: capacity.closedSprintCount,
+    closedSprints: [...sprintsInMonth].sort((a, b) => {
+      const aTime = a.completeDate?.getTime() ?? 0
+      const bTime = b.completeDate?.getTime() ?? 0
+      return aTime - bTime
+    }),
     totalWorkingDays: capacity.totalWorkingDays,
     capacityStoryPoints: capacity.capacityStoryPoints,
     capacitySource: capacity.capacitySource,

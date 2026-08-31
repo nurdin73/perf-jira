@@ -13,6 +13,7 @@ export type JiraStatusChange = {
 export type JiraIssueCandidate = {
   key: string
   summary: string
+  workType: string | null
   storyPoints: number | null
   feedbackCount: number | null
   link: string
@@ -30,9 +31,18 @@ export type JiraIssueCandidate = {
   isSubtask: boolean
 }
 
+export type JiraClosedSprint = {
+  id: number
+  name: string
+  startDate: Date | null
+  endDate: Date | null
+  completeDate: Date | null
+}
+
 export type TaskMetric = {
   key: string
   title: string
+  workType: string | null
   link: string
   storyPoints: number | null
   feedbackCount: number | null
@@ -52,20 +62,13 @@ export type KpiSummary = {
   totalStoryPoints: number
   totalFeedbackCount: number
   closedSprintCount: number
+  closedSprints: JiraClosedSprint[]
   totalWorkingDays: number
   capacityStoryPoints: number
   capacitySource: 'sprints' | 'month'
   excludedHolidayDays: number
   storyPointPercentage: number
   averageLeadTimeDays: number | null
-}
-
-export type JiraClosedSprint = {
-  id: number
-  name: string
-  startDate: Date | null
-  endDate: Date | null
-  completeDate: Date | null
 }
 
 export type CsvRow = {
@@ -81,4 +84,5 @@ export type CliArgs = {
   month: number
   year: number
   out: string
+  storyPointCapacity: number
 }

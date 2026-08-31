@@ -154,10 +154,23 @@ function readResolutionDate(fields: JiraSearchIssue["fields"]): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function readIsSubtask(fields: JiraSearchIssue["fields"]): boolean {
+function readIssueType(fields: JiraSearchIssue["fields"]): {
+  name?: string;
+  subtask?: boolean;
+} | null {
   const issuetype = fields.issuetype;
-  if (!issuetype || typeof issuetype !== "object") return false;
-  const typed = issuetype as { name?: string; subtask?: boolean };
+  if (!issuetype || typeof issuetype !== "object") return null;
+  return issuetype as { name?: string; subtask?: boolean };
+}
+
+function readWorkType(fields: JiraSearchIssue["fields"]): string | null {
+  const name = readIssueType(fields)?.name?.trim();
+  return name ? name : null;
+}
+
+function readIsSubtask(fields: JiraSearchIssue["fields"]): boolean {
+  const typed = readIssueType(fields);
+  if (!typed) return false;
   if (typed.subtask === true) return true;
   return typed.name === "Sub-task";
 }
@@ -173,6 +186,7 @@ function toLeafCandidate(
   return {
     key: issue.key,
     summary: issue.fields.summary ?? "",
+    workType: readWorkType(issue.fields),
     storyPoints: readStoryPoints(issue.fields, storyPointsField),
     feedbackCount: readFeedbackCount(issue.fields, feedbackCountField),
     link: `${baseUrl}/browse/${issue.key}`,
@@ -379,6 +393,7 @@ export class JiraClient {
         return {
           key: issue.key,
           summary: issue.fields.summary ?? "",
+          workType: readWorkType(issue.fields),
           storyPoints: readStoryPoints(issue.fields, storyPointsField),
           feedbackCount: readFeedbackCount(issue.fields, feedbackCountField),
           link: `${this.config.baseUrl}/browse/${issue.key}`,
@@ -406,6 +421,7 @@ export class JiraClient {
       return {
         key: issue.key,
         summary: issue.fields.summary ?? "",
+        workType: readWorkType(issue.fields),
         storyPoints: readStoryPoints(issue.fields, storyPointsField),
         feedbackCount: readFeedbackCount(issue.fields, feedbackCountField),
         link: `${this.config.baseUrl}/browse/${issue.key}`,

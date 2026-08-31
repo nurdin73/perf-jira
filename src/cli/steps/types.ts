@@ -4,6 +4,7 @@ export type PromptContext = {
   month?: number
   year?: number
   out?: string
+  storyPointCapacity?: number
 }
 
 export type PromptStep = {

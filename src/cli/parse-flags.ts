@@ -1,9 +1,10 @@
-import { parseMonthFlag, parseYearFlag } from './validate'
+import { parseCapacityFlag, parseMonthFlag, parseYearFlag } from './validate'
 
 export type ParsedFlags = {
   month?: number
   year?: number
   out?: string
+  storyPointCapacity?: number
   help?: boolean
 }
 
@@ -32,6 +33,12 @@ export function parseFlags(argv: string[]): ParsedFlags {
     if (flag === '--out' && value) {
       flags.out = value
       i++
+      continue
+    }
+    if (flag === '--capacity' && value) {
+      flags.storyPointCapacity = parseCapacityFlag(value)
+      i++
+      continue
     }
   }
 

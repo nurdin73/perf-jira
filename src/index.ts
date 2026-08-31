@@ -8,7 +8,6 @@ import {
   buildKpiSummary,
   resolveCapacityFromSprints,
   sprintsCompletedInMonth,
-  STORY_POINT_CAPACITY,
 } from "./metrics";
 import { writeCsv } from "./csv";
 import { resolveCliArgs } from "./cli/resolve-args";
@@ -40,10 +39,19 @@ function formatJakartaDateTime(date: Date | null): string {
   return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
 }
 
+function formatJakartaDate(date: Date | null): string {
+  if (!date) return "-";
+  const parts = jakartaDateTimeFormatter.formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
 function printSummary(
   summary: KpiSummary,
   outPath: string,
   monthHolidays: HolidayEntry[],
+  storyPointCapacity: number,
 ): void {
   const paddedMonth = String(summary.month).padStart(2, "0");
   const monthLabel = `${summary.year}-${paddedMonth}`;
@@ -61,10 +69,11 @@ function printSummary(
   }
   console.log("");
   console.log(
-    `${"KEY".padEnd(12)} ${"TITLE".padEnd(32)} ${"SP".padStart(4)} ${"FB".padStart(4)} ${"LEAD_DAYS".padStart(10)} ${"START".padEnd(16)} ${"END".padEnd(16)}`,
+    `${"KEY".padEnd(12)} ${"TYPE".padEnd(12)} ${"TITLE".padEnd(32)} ${"SP".padStart(4)} ${"FB".padStart(4)} ${"LEAD_DAYS".padStart(10)} ${"START".padEnd(16)} ${"END".padEnd(16)}`,
   );
 
   for (const task of summary.tasks) {
+    const workType = task.workType ?? "-";
     const sp = task.storyPoints != null ? String(task.storyPoints) : "-";
     const fb = task.feedbackCount != null ? String(task.feedbackCount) : "-";
     const lead =
@@ -72,7 +81,7 @@ function printSummary(
     const start = formatJakartaDateTime(task.startDate);
     const end = formatJakartaDateTime(task.endDate);
     console.log(
-      `${task.key.padEnd(12)} ${truncate(task.title, 32).padEnd(32)} ${sp.padStart(4)} ${fb.padStart(4)} ${lead.padStart(10)} ${start.padEnd(16)} ${end.padEnd(16)}`,
+      `${task.key.padEnd(12)} ${truncate(workType, 12).padEnd(12)} ${truncate(task.title, 32).padEnd(32)} ${sp.padStart(4)} ${fb.padStart(4)} ${lead.padStart(10)} ${start.padEnd(16)} ${end.padEnd(16)}`,
     );
   }
 
@@ -80,13 +89,18 @@ function printSummary(
   console.log(`Total story points:      ${summary.totalStoryPoints}`);
   console.log(`Total feedback count:    ${summary.totalFeedbackCount}`);
   console.log(`Closed sprints in month: ${summary.closedSprintCount}`);
+  for (const sprint of summary.closedSprints) {
+    console.log(
+      `  - ${sprint.name}  complete ${formatJakartaDate(sprint.completeDate)}  (${formatJakartaDate(sprint.startDate)} → ${formatJakartaDate(sprint.endDate)})`,
+    );
+  }
   console.log(
     `Capacity source:         ${summary.capacitySource === "month" ? "month (no closed sprints)" : "sprints"}`,
   );
   console.log(`Working days:            ${workingDaysLabel}`);
   console.log(`Holidays excluded (capacity): ${summary.excludedHolidayDays}`);
   console.log(
-    `Capacity story points:   ${summary.capacityStoryPoints.toFixed(1)}   // ${summary.totalWorkingDays} * (${STORY_POINT_CAPACITY}/${WORKING_DAYS_PER_CAPACITY})`,
+    `Capacity story points:   ${summary.capacityStoryPoints.toFixed(1)}   // ${summary.totalWorkingDays} * (${storyPointCapacity}/${WORKING_DAYS_PER_CAPACITY})`,
   );
   console.log(
     `Story point percentage:  ${summary.storyPointPercentage.toFixed(1)}%   // (${summary.totalStoryPoints} / ${summary.capacityStoryPoints.toFixed(1)}) * 100`,
@@ -132,6 +146,7 @@ async function main(): Promise<void> {
     holidayResult.dates,
     args.year,
     args.month,
+    args.storyPointCapacity,
   );
   if (capacity.usedDefaultCapacity) {
     console.warn(
@@ -146,6 +161,7 @@ async function main(): Promise<void> {
     userLabel,
     sprintsInMonth,
     holidayResult.dates,
+    args.storyPointCapacity,
   );
 
   await writeCsv(args.out, summary.completeTasks);
@@ -154,7 +170,7 @@ async function main(): Promise<void> {
     args.year,
     args.month,
   );
-  printSummary(summary, args.out, monthHolidays);
+  printSummary(summary, args.out, monthHolidays, args.storyPointCapacity);
 
   const sheetWriter = createSheetWriter();
   if (sheetWriter.isConfigured()) {

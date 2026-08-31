@@ -25,8 +25,16 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0')
 }
 
-export function toDateKey(date: Date): string {
-  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`
+/**
+ * Calendar date from date-holidays `date` (local ID, e.g. "2026-04-03 00:00:00").
+ * Do not parse via `new Date` + UTC — midnight Asia/Jakarta is the previous UTC day.
+ */
+export function holidayDateToKey(raw: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(raw)
+  if (!match?.[1]) {
+    throw new Error(`Invalid holiday date from library: ${raw}`)
+  }
+  return match[1]
 }
 
 function isValidDateKey(value: string): boolean {
@@ -66,7 +74,7 @@ export async function buildHolidaySet(
     for (const holiday of holidays) {
       // Keep public/bank/optional school days that block work; skip pure observances.
       if (holiday.type === 'observance') continue
-      const key = toDateKey(new Date(holiday.date))
+      const key = holidayDateToKey(holiday.date)
       byDate.set(key, {
         date: key,
         name: holiday.name,

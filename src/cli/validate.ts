@@ -6,6 +6,10 @@ export function isValidYear(year: number): boolean {
   return Number.isInteger(year) && year >= 2000
 }
 
+export function isValidCapacity(capacity: number): boolean {
+  return Number.isInteger(capacity) && capacity >= 1
+}
+
 export function parseMonthFlag(value: string): number | undefined {
   const month = Number(value)
   return isValidMonth(month) ? month : undefined
@@ -14,4 +18,9 @@ export function parseMonthFlag(value: string): number | undefined {
 export function parseYearFlag(value: string): number | undefined {
   const year = Number(value)
   return isValidYear(year) ? year : undefined
+}
+
+export function parseCapacityFlag(value: string): number | undefined {
+  const capacity = Number(value)
+  return isValidCapacity(capacity) ? capacity : undefined
 }
