@@ -7,6 +7,7 @@ export type SprintPromptItem = {
   id: number
   name: string
   detail: string
+  holidayDates?: string[]
 }
 
 export type CapacityRequest = {
@@ -21,27 +22,55 @@ export type CapacityInput = {
   sprintCapacities: SprintCapacityMap
 }
 
+function suggestDeduction(
+  capacity: number,
+  explicitDeduction: number,
+  holidayCount: number,
+): number {
+  if (explicitDeduction > 0 && explicitDeduction < capacity) {
+    return explicitDeduction
+  }
+  // In man-day scale (e.g. capacity <= 20), 1 holiday/leave day maps 1:1 to 1 SP.
+  if (holidayCount > 0 && capacity <= 20 && holidayCount < capacity) {
+    return holidayCount
+  }
+  return 0
+}
+
 async function askCapacityAndDeduction(
   label: string,
-  defaults: { capacity: number; deduction: number },
+  defaults: { capacity: number; deduction: number; holidayDates?: string[] },
 ): Promise<{ capacity: number; deduction: number }> {
-  const capacity = await askNumber(`${label} capacity`, {
-    min: 0,
-    exclusiveMin: true,
-    allowDecimal: true,
-    defaultValue: defaults.capacity,
-    invalidMessage: 'Capacity tidak valid. Masukkan angka > 0.',
-  })
-  const defaultDeduction =
-    defaults.deduction < capacity ? defaults.deduction : 0
-  const deduction = await askNumber(`${label} deduction`, {
-    min: 0,
-    max: capacity,
-    exclusiveMax: true,
-    allowDecimal: true,
-    defaultValue: defaultDeduction,
-    invalidMessage: `Deduction tidak valid. Masukkan angka >= 0 dan < ${capacity}.`,
-  })
+  const capacity = await askNumber(
+    `${label} base capacity (sebelum potong cuti/libur/oncall)`,
+    {
+      min: 0,
+      exclusiveMin: true,
+      allowDecimal: true,
+      defaultValue: defaults.capacity,
+      invalidMessage: 'Capacity tidak valid. Masukkan angka > 0.',
+    },
+  )
+  const holidayCount = defaults.holidayDates?.length ?? 0
+  const defaultDeduction = suggestDeduction(
+    capacity,
+    defaults.deduction,
+    holidayCount,
+  )
+  const deduction = await askNumber(
+    `${label} deduction (cuti/libur/oncall)`,
+    {
+      min: 0,
+      max: capacity,
+      exclusiveMax: true,
+      allowDecimal: true,
+      defaultValue: defaultDeduction,
+      invalidMessage: `Deduction tidak valid. Masukkan angka >= 0 dan < ${capacity}.`,
+    },
+  )
+  const effective = capacity - deduction
+  const breakdown = deduction > 0 ? ` (${capacity} − ${deduction})` : ''
+  console.log(`  → Effective capacity ${label}: ${effective}${breakdown}`)
   return { capacity, deduction }
 }
 
@@ -83,14 +112,21 @@ export async function resolveCapacityInput(
       }
     }
 
-    console.log(`Sprint selesai di bulan ini: ${sprints.length}. Isi total capacity dan deduction untuk tiap sprint.`)
+    console.log(
+      `Sprint selesai di bulan ini: ${sprints.length}. Isi base capacity dan deduction (cuti/libur/oncall) untuk tiap sprint.`,
+    )
     for (const sprint of sprints) {
-      console.log(`  - ${sprint.name}  ${sprint.detail}`)
+      const holidayNote =
+        sprint.holidayDates && sprint.holidayDates.length > 0
+          ? `  (cuti/libur: ${sprint.holidayDates.join(', ')})`
+          : ''
+      console.log(`  - ${sprint.name}  ${sprint.detail}${holidayNote}`)
     }
     for (const sprint of sprints) {
       const value = await askCapacityAndDeduction(sprint.name, {
         capacity: defaultCapacity,
         deduction: defaultDeduction,
+        holidayDates: sprint.holidayDates,
       })
       sprintCapacities.set(sprint.id, {
         capacity: value.capacity,

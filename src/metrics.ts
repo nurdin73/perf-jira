@@ -312,6 +312,16 @@ export function sprintWorkingDays(
   return countBusinessDays(sprint.startDate, end, holidays)
 }
 
+export function sprintExcludedHolidayDates(
+  sprint: JiraClosedSprint,
+  holidays: Set<string>,
+): string[] {
+  if (!sprint.startDate) return []
+  const end = sprint.endDate ?? sprint.completeDate
+  if (!end) return []
+  return [...collectExcludedHolidayKeys(sprint.startDate, end, holidays)].sort()
+}
+
 /** Story points a sprint contributes to capacity: its total capacity minus deduction. */
 export function sprintCapacityPoints(capacity: SprintCapacity): number {
   return capacity.capacity - capacity.deduction
@@ -488,6 +498,7 @@ export function toTaskMetric(
   issue: JiraIssueCandidate,
   holidays: Set<string>,
   sprintId: number | null = null,
+  sprintName: string | null = null,
 ): TaskMetric {
   const { startDate, endDate } = findLeadTimeBounds(
     issue.statusChanges,
@@ -509,6 +520,7 @@ export function toTaskMetric(
     isComplete,
     parentKey: issue.parentKey,
     sprintId,
+    sprintName,
   }
 }
 
@@ -558,7 +570,12 @@ export function buildKpiSummary(
         (achievedBySprintId.get(assignedSprint.id) ?? 0) + (issue.storyPoints ?? 0),
       )
     }
-    return toTaskMetric(issue, holidays, assignedSprint?.id ?? null)
+    return toTaskMetric(
+      issue,
+      holidays,
+      assignedSprint?.id ?? null,
+      assignedSprint?.name ?? null,
+    )
   })
   const completeTasks = tasks.filter((t) => t.isComplete)
 

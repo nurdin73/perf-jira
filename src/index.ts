@@ -6,7 +6,9 @@ import {
 } from "./holidays";
 import {
   buildKpiSummary,
+  sprintEndDate,
   sprintEndDiffersFromComplete,
+  sprintExcludedHolidayDates,
   sprintsCompletedInMonth,
   sprintWorkingDays,
 } from "./metrics";
@@ -14,6 +16,12 @@ import { resolveCapacityInput } from "./cli/capacity-input";
 import { writeCsv } from "./csv";
 import { resolveCliArgs } from "./cli/resolve-args";
 import { createSheetWriter } from "./sheets/factory";
+import {
+  loadMonthlySnapshots,
+  saveMonthlySnapshot,
+  toMonthlySnapshot,
+} from "./report/history";
+import { writeReportHtml } from "./report/html";
 import type { KpiSummary } from "./types";
 import { WORKING_DAYS_PER_CAPACITY } from "./constants";
 
@@ -72,12 +80,13 @@ function printSummary(
   }
   console.log("");
   console.log(
-    `${"KEY".padEnd(12)} ${"PARENT".padEnd(12)} ${"TYPE".padEnd(12)} ${"TITLE".padEnd(32)} ${"SP".padStart(4)} ${"FB".padStart(4)} ${"LEAD_DAYS".padStart(10)} ${"START".padEnd(16)} ${"END".padEnd(16)}`,
+    `${"KEY".padEnd(12)} ${"PARENT".padEnd(12)} ${"TYPE".padEnd(12)} ${"SPRINT".padEnd(24)} ${"TITLE".padEnd(32)} ${"SP".padStart(4)} ${"FB".padStart(4)} ${"LEAD_DAYS".padStart(10)} ${"START".padEnd(16)} ${"END".padEnd(16)}`,
   );
 
   for (const task of summary.tasks) {
     const parent = task.parentKey ?? "-";
     const workType = task.workType ?? "-";
+    const sprint = task.sprintName ?? "-";
     const sp = task.storyPoints != null ? String(task.storyPoints) : "-";
     const fb = task.feedbackCount != null ? String(task.feedbackCount) : "-";
     const lead =
@@ -85,7 +94,7 @@ function printSummary(
     const start = formatJakartaDateTime(task.startDate);
     const end = formatJakartaDateTime(task.endDate);
     console.log(
-      `${task.key.padEnd(12)} ${parent.padEnd(12)} ${truncate(workType, 12).padEnd(12)} ${truncate(task.title, 32).padEnd(32)} ${sp.padStart(4)} ${fb.padStart(4)} ${lead.padStart(10)} ${start.padEnd(16)} ${end.padEnd(16)}`,
+      `${task.key.padEnd(12)} ${parent.padEnd(12)} ${truncate(workType, 12).padEnd(12)} ${truncate(sprint, 24).padEnd(24)} ${truncate(task.title, 32).padEnd(32)} ${sp.padStart(4)} ${fb.padStart(4)} ${lead.padStart(10)} ${start.padEnd(16)} ${end.padEnd(16)}`,
     );
   }
 
@@ -161,7 +170,11 @@ async function main(): Promise<void> {
     closedSprints,
     args.year,
     args.month,
-  );
+  ).sort((a, b) => {
+    const aTime = sprintEndDate(a)?.getTime() ?? 0;
+    const bTime = sprintEndDate(b)?.getTime() ?? 0;
+    return aTime - bTime;
+  });
   const capacityInput = await resolveCapacityInput(
     {
       interactive: args.interactive,
@@ -172,6 +185,7 @@ async function main(): Promise<void> {
       id: sprint.id,
       name: sprint.name,
       detail: `${formatJakartaDate(sprint.startDate)} → ${formatJakartaDate(sprint.endDate ?? sprint.completeDate)}  ${sprintWorkingDays(sprint, holidayResult.dates)} working days`,
+      holidayDates: sprintExcludedHolidayDates(sprint, holidayResult.dates),
     })),
   );
   const summary = buildKpiSummary(
@@ -210,6 +224,13 @@ async function main(): Promise<void> {
     const result = await sheetWriter.write(summary, summary.completeTasks);
     console.log(`Google Sheet: ${result.message}`);
   }
+
+  const snapshot = toMonthlySnapshot(summary);
+  const snapshotPath = await saveMonthlySnapshot(snapshot);
+  const allSnapshots = await loadMonthlySnapshots();
+  const reportPath = await writeReportHtml(allSnapshots, undefined, snapshot.monthKey);
+  console.log(`Snapshot saved: ${snapshotPath}`);
+  console.log(`HTML report written: ${reportPath} (${allSnapshots.length} month${allSnapshots.length === 1 ? "" : "s"})`);
 }
 
 main().catch((error: unknown) => {

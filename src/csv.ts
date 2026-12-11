@@ -19,7 +19,9 @@ function escapeCsv(value: string): string {
 export function toCsvRows(completeTasks: TaskMetric[]): CsvRow[] {
   return completeTasks.map((task) => ({
     link: task.link,
+    sprint: task.sprintName ?? '',
     title: task.title,
+    story_points: task.storyPoints != null ? String(task.storyPoints) : '',
     start_date: task.startDate ? formatDateUtc(task.startDate) : '',
     end_date: task.endDate ? formatDateUtc(task.endDate) : '',
     lead_time: task.leadTimeDays != null ? task.leadTimeDays.toFixed(1) : '',
@@ -29,9 +31,19 @@ export function toCsvRows(completeTasks: TaskMetric[]): CsvRow[] {
 }
 
 export function serializeCsv(rows: CsvRow[]): string {
-  const header = 'link,title,start_date,end_date,lead_time,feedback_count'
+  const header =
+    'link,sprint,title,story_points,start_date,end_date,lead_time,feedback_count'
   const lines = rows.map((row) =>
-    [row.link, row.title, row.start_date, row.end_date, row.lead_time, row.feedback_count]
+    [
+      row.link,
+      row.sprint,
+      row.title,
+      row.story_points,
+      row.start_date,
+      row.end_date,
+      row.lead_time,
+      row.feedback_count,
+    ]
       .map(escapeCsv)
       .join(','),
   )

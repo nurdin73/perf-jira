@@ -418,6 +418,8 @@ describe('weighted per-sprint story point percentage (mixed scales)', () => {
     expect(summary.closedSprints[0]?.storyPointPercentage).toBeCloseTo(100, 5)
     expect(summary.closedSprints[1]?.achievedStoryPoints).toBe(4)
     expect(summary.closedSprints[1]?.storyPointPercentage).toBeCloseTo(50, 5)
+    expect(summary.tasks[0]?.sprintName).toBe('Sprint 1 (Complexity)')
+    expect(summary.tasks[1]?.sprintName).toBe('Sprint 2 (Man-days)')
 
     // Sprint 1 has 10 working days (100%), Sprint 2 has 12 working days (50%).
     // Weighted average = (100 * 10 + 50 * 12) / 22 = 1600 / 22 = 72.727...%

@@ -72,6 +72,7 @@ export type TaskMetric = {
   isComplete: boolean
   parentKey?: string
   sprintId?: number | null
+  sprintName?: string | null
 }
 
 export type KpiSummary = {
@@ -94,7 +95,9 @@ export type KpiSummary = {
 
 export type CsvRow = {
   link: string
+  sprint: string
   title: string
+  story_points: string
   start_date: string
   end_date: string
   lead_time: string
