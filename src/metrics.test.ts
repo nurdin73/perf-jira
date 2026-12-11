@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import {
+  assignIssueToSprint,
   buildKpiSummary,
   dailyStoryPointRate,
   getEffectiveResolutionDate,
@@ -359,5 +360,129 @@ describe('sprint month assignment by endDate', () => {
 
   it('does not flag a sprint without endDate', () => {
     expect(sprintEndDiffersFromComplete({ ...sprint16, endDate: null })).toBe(false)
+  })
+})
+
+describe('weighted per-sprint story point percentage (mixed scales)', () => {
+  // June 2026:
+  // Sprint 1: 1–14 Jun (10 working days Mon–Fri), complexity scale capacity 400
+  // Sprint 2: 15–30 Jun (12 working days Mon–Fri), day scale capacity 8
+  const sprint1 = {
+    id: 101,
+    name: 'Sprint 1 (Complexity)',
+    startDate: new Date('2026-06-01T01:00:00.000Z'),
+    endDate: new Date('2026-06-14T10:00:00.000Z'),
+    completeDate: new Date('2026-06-14T10:00:00.000Z'),
+  }
+  const sprint2 = {
+    id: 102,
+    name: 'Sprint 2 (Man-days)',
+    startDate: new Date('2026-06-15T01:00:00.000Z'),
+    endDate: new Date('2026-06-30T10:00:00.000Z'),
+    completeDate: new Date('2026-06-30T10:00:00.000Z'),
+  }
+
+  it('computes weighted average across mixed capacity scales (400 vs 8) instead of raw sum', () => {
+    const issues = [
+      makeIssue({
+        key: 'JUN-1',
+        storyPoints: 400,
+        resolutionDate: new Date('2026-06-10T05:00:00.000Z'),
+        sprintIds: [101],
+      }),
+      makeIssue({
+        key: 'JUN-2',
+        storyPoints: 4,
+        resolutionDate: new Date('2026-06-25T05:00:00.000Z'),
+        sprintIds: [102],
+      }),
+    ]
+    const capacities = new Map([
+      [101, { capacity: 400, deduction: 0 }],
+      [102, { capacity: 8, deduction: 0 }],
+    ])
+
+    const summary = buildKpiSummary(
+      issues,
+      2026,
+      6,
+      'user',
+      [sprint1, sprint2],
+      new Set(),
+      400,
+      0,
+      capacities,
+    )
+
+    expect(summary.closedSprints[0]?.achievedStoryPoints).toBe(400)
+    expect(summary.closedSprints[0]?.storyPointPercentage).toBeCloseTo(100, 5)
+    expect(summary.closedSprints[1]?.achievedStoryPoints).toBe(4)
+    expect(summary.closedSprints[1]?.storyPointPercentage).toBeCloseTo(50, 5)
+
+    // Sprint 1 has 10 working days (100%), Sprint 2 has 12 working days (50%).
+    // Weighted average = (100 * 10 + 50 * 12) / 22 = 1600 / 22 = 72.727...%
+    expect(summary.storyPointPercentage).toBeCloseTo((100 * 10 + 50 * 12) / 22, 5)
+  })
+
+  it('keeps a late-resolved Sprint 1 ticket in Sprint 1 when sprintIds points to Sprint 1', () => {
+    const lateTicket = makeIssue({
+      key: 'JUN-LATE',
+      storyPoints: 50,
+      resolutionDate: new Date('2026-06-16T05:00:00.000Z'),
+      sprintIds: [101],
+    })
+
+    const assigned = assignIssueToSprint(lateTicket, [sprint1, sprint2])
+    expect(assigned?.id).toBe(101)
+  })
+
+  it('assigns a carried-over ticket to the latest matching sprint in the month', () => {
+    const carriedOver = makeIssue({
+      key: 'JUN-CARRY',
+      storyPoints: 2,
+      resolutionDate: new Date('2026-06-20T05:00:00.000Z'),
+      sprintIds: [101, 102],
+    })
+
+    const assigned = assignIssueToSprint(carriedOver, [sprint1, sprint2])
+    expect(assigned?.id).toBe(102)
+  })
+
+  it('falls back to effectiveResolutionDate when sprintIds is absent', () => {
+    const issueInSprint2 = makeIssue({
+      key: 'JUN-NOSPRINT',
+      storyPoints: 3,
+      resolutionDate: new Date('2026-06-18T05:00:00.000Z'),
+    })
+
+    const assigned = assignIssueToSprint(issueInSprint2, [sprint1, sprint2])
+    expect(assigned?.id).toBe(102)
+  })
+
+  it('supports fractional capacity and deduction (e.g. half-day leave in man-day scale)', () => {
+    const issues = [
+      makeIssue({
+        key: 'JUN-HALF',
+        storyPoints: 7.5,
+        resolutionDate: new Date('2026-06-25T05:00:00.000Z'),
+        sprintIds: [102],
+      }),
+    ]
+    const capacities = new Map([[102, { capacity: 8, deduction: 0.5 }]])
+
+    const summary = buildKpiSummary(
+      issues,
+      2026,
+      6,
+      'user',
+      [sprint2],
+      new Set(),
+      8,
+      0,
+      capacities,
+    )
+
+    expect(summary.closedSprints[0]?.capacityStoryPoints).toBe(7.5)
+    expect(summary.storyPointPercentage).toBeCloseTo(100, 5)
   })
 })

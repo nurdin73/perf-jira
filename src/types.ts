@@ -29,6 +29,8 @@ export type JiraIssueCandidate = {
   parentResolutionDate?: Date | null
   /** True when Jira issuetype is Sub-task. */
   isSubtask: boolean
+  /** Jira sprint IDs associated with this issue (or its parent for sub-tasks). */
+  sprintIds?: number[]
 }
 
 export type JiraClosedSprint = {
@@ -53,6 +55,8 @@ export type ClosedSprintMetric = JiraClosedSprint & {
   storyPointCapacity: number
   capacityDeduction: number
   capacityStoryPoints: number
+  achievedStoryPoints: number
+  storyPointPercentage: number
 }
 
 export type TaskMetric = {
@@ -67,6 +71,7 @@ export type TaskMetric = {
   leadTimeDays: number | null
   isComplete: boolean
   parentKey?: string
+  sprintId?: number | null
 }
 
 export type KpiSummary = {

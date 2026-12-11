@@ -6,7 +6,6 @@ import {
 } from "./holidays";
 import {
   buildKpiSummary,
-  resolveCapacityFromSprints,
   sprintEndDiffersFromComplete,
   sprintsCompletedInMonth,
   sprintWorkingDays,
@@ -98,8 +97,12 @@ function printSummary(
     const mismatch = sprintEndDiffersFromComplete(sprint)
       ? "  ⚠ end date differs from complete date"
       : "";
+    const deductionNote =
+      sprint.capacityDeduction > 0
+        ? ` (cap ${sprint.storyPointCapacity} − ${sprint.capacityDeduction})`
+        : "";
     console.log(
-      `  - ${sprint.name}  complete ${formatJakartaDate(sprint.completeDate)}  (${formatJakartaDate(sprint.startDate)} → ${formatJakartaDate(sprint.endDate)})  ${sprint.workingDays} working days  capacity ${sprint.storyPointCapacity} − ${sprint.capacityDeduction} = ${sprint.capacityStoryPoints}${mismatch}`,
+      `  - ${sprint.name}  complete ${formatJakartaDate(sprint.completeDate)}  (${formatJakartaDate(sprint.startDate)} → ${formatJakartaDate(sprint.endDate)})  ${sprint.workingDays} working days  SP ${sprint.achievedStoryPoints} / ${sprint.capacityStoryPoints} (${sprint.storyPointPercentage.toFixed(1)}%)${deductionNote}${mismatch}`,
     );
   }
   console.log(
@@ -116,8 +119,12 @@ function printSummary(
   console.log(
     `Capacity story points:   ${summary.capacityStoryPoints.toFixed(1)}   // ${capacityFormula}`,
   );
+  const percentageFormula =
+    summary.capacitySource === "sprints"
+      ? "weighted average of sprint % by working days"
+      : `(${summary.totalStoryPoints} / ${summary.capacityStoryPoints.toFixed(1)}) * 100`;
   console.log(
-    `Story point percentage:  ${summary.storyPointPercentage.toFixed(1)}%   // (${summary.totalStoryPoints} / ${summary.capacityStoryPoints.toFixed(1)}) * 100`,
+    `Story point percentage:  ${summary.storyPointPercentage.toFixed(1)}%   // ${percentageFormula}`,
   );
   console.log(
     `Average lead time:       ${
@@ -167,21 +174,6 @@ async function main(): Promise<void> {
       detail: `${formatJakartaDate(sprint.startDate)} → ${formatJakartaDate(sprint.endDate ?? sprint.completeDate)}  ${sprintWorkingDays(sprint, holidayResult.dates)} working days`,
     })),
   );
-  const capacity = resolveCapacityFromSprints(
-    sprintsInMonth,
-    holidayResult.dates,
-    args.year,
-    args.month,
-    capacityInput.storyPointCapacity,
-    capacityInput.capacityDeduction,
-    capacityInput.sprintCapacities,
-  );
-  if (capacity.usedDefaultCapacity) {
-    console.warn(
-      `No closed sprints in month; capacity from month business days (${capacity.totalWorkingDays} days, ${capacity.excludedHolidayDays} holidays excluded)`,
-    );
-  }
-
   const summary = buildKpiSummary(
     candidates,
     args.year,
@@ -193,6 +185,11 @@ async function main(): Promise<void> {
     capacityInput.capacityDeduction,
     capacityInput.sprintCapacities,
   );
+  if (summary.capacitySource === "month") {
+    console.warn(
+      `No closed sprints in month; capacity from month business days (${summary.totalWorkingDays} days, ${summary.excludedHolidayDays} holidays excluded)`,
+    );
+  }
 
   await writeCsv(args.out, summary.completeTasks);
   const monthHolidays = holidaysInMonth(

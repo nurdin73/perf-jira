@@ -26,15 +26,21 @@ async function askCapacityAndDeduction(
   defaults: { capacity: number; deduction: number },
 ): Promise<{ capacity: number; deduction: number }> {
   const capacity = await askNumber(`${label} capacity`, {
-    min: 1,
+    min: 0,
+    exclusiveMin: true,
+    allowDecimal: true,
     defaultValue: defaults.capacity,
-    invalidMessage: 'Capacity tidak valid. Masukkan bilangan bulat >= 1.',
+    invalidMessage: 'Capacity tidak valid. Masukkan angka > 0.',
   })
+  const defaultDeduction =
+    defaults.deduction < capacity ? defaults.deduction : 0
   const deduction = await askNumber(`${label} deduction`, {
     min: 0,
-    max: capacity - 1,
-    defaultValue: Math.min(defaults.deduction, capacity - 1),
-    invalidMessage: `Deduction tidak valid. Masukkan bilangan bulat 0–${capacity - 1}.`,
+    max: capacity,
+    exclusiveMax: true,
+    allowDecimal: true,
+    defaultValue: defaultDeduction,
+    invalidMessage: `Deduction tidak valid. Masukkan angka >= 0 dan < ${capacity}.`,
   })
   return { capacity, deduction }
 }

@@ -103,6 +103,11 @@ function jakartaDateKey(year: number, month: number, day: number): string {
   return `${year}-${pad2(month)}-${pad2(day)}`
 }
 
+function jakartaDayOrdinal(date: Date): number {
+  const { year, month, day } = toJakartaParts(date)
+  return Date.UTC(year, month - 1, day) / 86_400_000
+}
+
 function isJakartaWeekend(year: number, month: number, day: number): boolean {
   const noon = fromJakartaLocal(year, month, day, 12, 0, 0)
   const dow = new Date(noon.getTime() + JAKARTA_OFFSET_MS).getUTCDay()
@@ -420,9 +425,69 @@ export function isEligibleMetricUnit(
   return isResolvedInMonth(effective, year, month)
 }
 
+/**
+ * Assigns an eligible metric unit to one sprint in `orderedSprints` (sorted by end date).
+ * 1. Primary: Jira sprint membership (latest matching sprint in the month if carried over).
+ * 2. Fallback: sprint whose [startDate, endDate] Jakarta calendar window contains effectiveResolutionDate.
+ * 3. Final fallback: nearest sprint in the month by Jakarta calendar day distance.
+ */
+export function assignIssueToSprint(
+  issue: JiraIssueCandidate,
+  orderedSprints: JiraClosedSprint[],
+): JiraClosedSprint | null {
+  if (orderedSprints.length === 0) return null
+
+  const sprintIds = issue.sprintIds ?? []
+  if (sprintIds.length > 0) {
+    const idSet = new Set(sprintIds)
+    for (let i = orderedSprints.length - 1; i >= 0; i--) {
+      const sprint = orderedSprints[i]!
+      if (idSet.has(sprint.id)) return sprint
+    }
+  }
+
+  const effectiveDate = getEffectiveResolutionDate(issue)
+  if (!effectiveDate) return orderedSprints[orderedSprints.length - 1] ?? null
+
+  const issueDay = jakartaDayOrdinal(effectiveDate)
+  for (const sprint of orderedSprints) {
+    if (!sprint.startDate) continue
+    const end = sprintEndDate(sprint)
+    if (!end) continue
+    const startDay = jakartaDayOrdinal(sprint.startDate)
+    const endDay = jakartaDayOrdinal(end)
+    if (issueDay >= startDay && issueDay <= endDay) {
+      return sprint
+    }
+  }
+
+  let nearest: JiraClosedSprint | null = null
+  let bestDistance = Number.POSITIVE_INFINITY
+  for (const sprint of orderedSprints) {
+    const start = sprint.startDate
+    const end = sprintEndDate(sprint)
+    if (!start && !end) continue
+    const startDay = start ? jakartaDayOrdinal(start) : jakartaDayOrdinal(end!)
+    const endDay = end ? jakartaDayOrdinal(end) : startDay
+    const distance =
+      issueDay < startDay
+        ? startDay - issueDay
+        : issueDay > endDay
+          ? issueDay - endDay
+          : 0
+    if (distance < bestDistance) {
+      bestDistance = distance
+      nearest = sprint
+    }
+  }
+
+  return nearest ?? orderedSprints[orderedSprints.length - 1] ?? null
+}
+
 export function toTaskMetric(
   issue: JiraIssueCandidate,
   holidays: Set<string>,
+  sprintId: number | null = null,
 ): TaskMetric {
   const { startDate, endDate } = findLeadTimeBounds(
     issue.statusChanges,
@@ -443,6 +508,7 @@ export function toTaskMetric(
       : null,
     isComplete,
     parentKey: issue.parentKey,
+    sprintId,
   }
 }
 
@@ -460,7 +526,40 @@ export function buildKpiSummary(
   const metricUnits = resolveMetricUnits(issues).filter((issue) =>
     isEligibleMetricUnit(issue, year, month),
   )
-  const tasks = metricUnits.map((issue) => toTaskMetric(issue, holidays))
+
+  const orderedSprints = [...sprintsInMonth].sort((a, b) => {
+    const aTime = sprintEndDate(a)?.getTime() ?? 0
+    const bTime = sprintEndDate(b)?.getTime() ?? 0
+    return aTime - bTime
+  })
+  const datedOrderedSprints = orderedSprints.filter(
+    (sprint) => sprint.startDate != null && sprintEndDate(sprint) != null,
+  )
+
+  const capacity = resolveCapacityFromSprints(
+    orderedSprints,
+    holidays,
+    year,
+    month,
+    storyPointCapacity,
+    capacityDeduction,
+    sprintCapacities,
+  )
+
+  const achievedBySprintId = new Map<number, number>()
+  const tasks = metricUnits.map((issue) => {
+    const assignedSprint =
+      capacity.capacitySource === 'sprints'
+        ? assignIssueToSprint(issue, datedOrderedSprints)
+        : null
+    if (assignedSprint) {
+      achievedBySprintId.set(
+        assignedSprint.id,
+        (achievedBySprintId.get(assignedSprint.id) ?? 0) + (issue.storyPoints ?? 0),
+      )
+    }
+    return toTaskMetric(issue, holidays, assignedSprint?.id ?? null)
+  })
   const completeTasks = tasks.filter((t) => t.isComplete)
 
   const totalStoryPoints = metricUnits.reduce((sum, issue) => {
@@ -471,19 +570,49 @@ export function buildKpiSummary(
     return sum + (issue.feedbackCount ?? 0)
   }, 0)
 
-  const capacity = resolveCapacityFromSprints(
-    sprintsInMonth,
-    holidays,
-    year,
-    month,
-    storyPointCapacity,
-    capacityDeduction,
-    sprintCapacities,
-  )
-  const storyPointPercentage =
-    capacity.capacityStoryPoints > 0
-      ? (totalStoryPoints / capacity.capacityStoryPoints) * 100
-      : 0
+  const closedSprints: ClosedSprintMetric[] = orderedSprints.map((sprint) => {
+    const sprintCapacity = capacityForSprint(
+      sprint,
+      sprintCapacities,
+      storyPointCapacity,
+      capacityDeduction,
+    )
+    const capacityPoints = sprintCapacityPoints(sprintCapacity)
+    const achievedStoryPoints = achievedBySprintId.get(sprint.id) ?? 0
+    const sprintPercentage =
+      capacityPoints > 0 ? (achievedStoryPoints / capacityPoints) * 100 : 0
+    return {
+      ...sprint,
+      workingDays: sprintWorkingDays(sprint, holidays),
+      storyPointCapacity: sprintCapacity.capacity,
+      capacityDeduction: sprintCapacity.deduction,
+      capacityStoryPoints: capacityPoints,
+      achievedStoryPoints,
+      storyPointPercentage: sprintPercentage,
+    }
+  })
+
+  let storyPointPercentage = 0
+  if (capacity.capacitySource === 'sprints') {
+    const datedMetrics = closedSprints.filter(
+      (sprint) => sprint.startDate != null && sprintEndDate(sprint) != null,
+    )
+    const totalWeight = datedMetrics.reduce((sum, s) => sum + s.workingDays, 0)
+    if (totalWeight > 0) {
+      storyPointPercentage =
+        datedMetrics.reduce(
+          (sum, s) => sum + s.storyPointPercentage * s.workingDays,
+          0,
+        ) / totalWeight
+    } else if (datedMetrics.length > 0) {
+      storyPointPercentage =
+        datedMetrics.reduce((sum, s) => sum + s.storyPointPercentage, 0) /
+        datedMetrics.length
+    }
+  } else if (capacity.capacityStoryPoints > 0) {
+    storyPointPercentage =
+      (totalStoryPoints / capacity.capacityStoryPoints) * 100
+  }
 
   const leadTimes = completeTasks
     .map((t) => t.leadTimeDays)
@@ -503,27 +632,7 @@ export function buildKpiSummary(
     totalStoryPoints,
     totalFeedbackCount,
     closedSprintCount: capacity.closedSprintCount,
-    closedSprints: [...sprintsInMonth]
-      .sort((a, b) => {
-        const aTime = sprintEndDate(a)?.getTime() ?? 0
-        const bTime = sprintEndDate(b)?.getTime() ?? 0
-        return aTime - bTime
-      })
-      .map((sprint): ClosedSprintMetric => {
-        const sprintCapacity = capacityForSprint(
-          sprint,
-          sprintCapacities,
-          storyPointCapacity,
-          capacityDeduction,
-        )
-        return {
-          ...sprint,
-          workingDays: sprintWorkingDays(sprint, holidays),
-          storyPointCapacity: sprintCapacity.capacity,
-          capacityDeduction: sprintCapacity.deduction,
-          capacityStoryPoints: sprintCapacityPoints(sprintCapacity),
-        }
-      }),
+    closedSprints,
     totalWorkingDays: capacity.totalWorkingDays,
     capacityStoryPoints: capacity.capacityStoryPoints,
     capacitySource: capacity.capacitySource,

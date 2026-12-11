@@ -29,6 +29,9 @@ export async function askNumber(
   options: {
     min: number
     max?: number
+    exclusiveMin?: boolean
+    exclusiveMax?: boolean
+    allowDecimal?: boolean
     defaultValue?: number
     invalidMessage: string
   },
@@ -43,9 +46,16 @@ export async function askNumber(
     }
 
     const value = Number(raw)
-    const withinMin = Number.isInteger(value) && value >= options.min
+    const isValidType = options.allowDecimal
+      ? Number.isFinite(value)
+      : Number.isInteger(value)
+    const withinMin =
+      isValidType &&
+      (options.exclusiveMin ? value > options.min : value >= options.min)
     const withinMax =
-      options.max == null || (Number.isInteger(value) && value <= options.max)
+      options.max == null ||
+      (isValidType &&
+        (options.exclusiveMax ? value < options.max : value <= options.max))
 
     if (withinMin && withinMax) {
       return value
