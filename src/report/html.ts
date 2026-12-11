@@ -83,15 +83,21 @@ export function renderReportHtml(
             <h2 class="text-lg font-semibold text-slate-900">Ringkasan &amp; Kapasitas Semua Bulan</h2>
             <p class="text-xs text-slate-500">Klik grafik atau baris bulan pada tabel untuk melihat detail bulan tersebut di bawah.</p>
           </div>
-          <div class="flex items-center gap-4 text-xs text-slate-600">
-            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-slate-300 inline-block"></span>Capacity SP</span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-indigo-600 inline-block"></span>Achieved SP</span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 bg-emerald-600 inline-block"></span>Pencapaian (%)</span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 border-t border-dashed border-slate-400 inline-block"></span>Target 100%</span>
+          <div class="flex items-center gap-4">
+            <div id="monthly-chart-legend" class="flex items-center gap-4 text-xs text-slate-600"></div>
+            <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium">
+              <button id="btn-mode-pct" type="button" class="px-2.5 py-1 rounded-md transition-colors">Pencapaian (%)</button>
+              <button id="btn-mode-sp" type="button" class="px-2.5 py-1 rounded-md transition-colors">Raw SP</button>
+            </div>
           </div>
         </div>
 
-        <!-- Monthly Combo Chart -->
+        <div id="mixed-scale-banner" class="hidden rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 flex items-center justify-between">
+          <span id="mixed-scale-text"></span>
+          <span class="font-medium text-amber-700">Normalisasi ke % aktif</span>
+        </div>
+
+        <!-- Monthly Chart -->
         <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div class="h-[300px] w-full">
             <canvas id="monthly-combo-chart"></canvas>
@@ -310,6 +316,26 @@ export function renderReportHtml(
       let monthlyChart = null;
       let sprintChart = null;
 
+      function hasMixedScale(capacities) {
+        const positive = capacities.filter((v) => v > 0);
+        if (positive.length < 2) return false;
+        const min = Math.min(...positive);
+        const max = Math.max(...positive);
+        return max / min >= 5;
+      }
+
+      const monthlyMixedScale = hasMixedScale(snapshots.map((s) => s.capacityStoryPoints));
+      let monthlyChartMode = monthlyMixedScale ? 'pct' : 'sp';
+
+      if (monthlyMixedScale) {
+        const positiveCaps = snapshots.map((s) => s.capacityStoryPoints).filter((v) => v > 0);
+        const minCap = formatNum(Math.min(...positiveCaps), 1);
+        const maxCap = formatNum(Math.max(...positiveCaps), 1);
+        document.getElementById('mixed-scale-banner').classList.remove('hidden');
+        document.getElementById('mixed-scale-text').textContent =
+          'Terdeteksi perbedaan skala estimasi antar bulan (' + minCap + ' – ' + maxCap + ' SP). Grafik default menampilkan Pencapaian (%) agar perbandingan tetap proporsional.';
+      }
+
       const latestSnap = snapshots[snapshots.length - 1];
       document.getElementById('header-month-count').textContent = snapshots.length + ' bulan tersimpan';
       document.getElementById('header-meta').textContent =
@@ -318,8 +344,32 @@ export function renderReportHtml(
       const monthSelector = document.getElementById('month-selector');
       const btnPrev = document.getElementById('btn-prev-month');
       const btnNext = document.getElementById('btn-next-month');
+      const btnModePct = document.getElementById('btn-mode-pct');
+      const btnModeSp = document.getElementById('btn-mode-sp');
       const filterSprint = document.getElementById('filter-sprint');
       const filterCompleteOnly = document.getElementById('filter-complete-only');
+
+      function updateModeButtons() {
+        const activeCls = 'px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-sm';
+        const idleCls = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900';
+        btnModePct.className = monthlyChartMode === 'pct' ? activeCls : idleCls;
+        btnModeSp.className = monthlyChartMode === 'sp' ? activeCls : idleCls;
+
+        const legendEl = document.getElementById('monthly-chart-legend');
+        if (monthlyChartMode === 'pct') {
+          legendEl.innerHTML =
+            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span>&ge; 100%</span>' +
+            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-amber-500 inline-block"></span>80–99%</span>' +
+            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-rose-500 inline-block"></span>&lt; 80%</span>' +
+            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 border-t border-dashed border-slate-400 inline-block"></span>Target 100%</span>';
+        } else {
+          legendEl.innerHTML =
+            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-slate-300 inline-block"></span>Capacity SP</span>' +
+            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-indigo-600 inline-block"></span>Achieved SP</span>' +
+            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 bg-emerald-600 inline-block"></span>Pencapaian (%)</span>' +
+            '<span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 border-t border-dashed border-slate-400 inline-block"></span>Target 100%</span>';
+        }
+      }
 
       snapshots.forEach((snap) => {
         const opt = document.createElement('option');
@@ -331,9 +381,9 @@ export function renderReportHtml(
       const targetLinePlugin = {
         id: 'target100Line',
         afterDatasetsDraw(chart) {
-          const yPct = chart.scales.yPct;
-          if (!yPct) return;
-          const yPos = yPct.getPixelForValue(100);
+          const yScale = chart.scales.yPct || chart.scales.y;
+          if (!yScale) return;
+          const yPos = yScale.getPixelForValue(100);
           if (yPos < chart.chartArea.top || yPos > chart.chartArea.bottom) return;
           const ctx = chart.ctx;
           ctx.save();
@@ -352,15 +402,122 @@ export function renderReportHtml(
         },
       };
 
+      const barValueLabelPlugin = {
+        id: 'barValueLabels',
+        afterDatasetsDraw(chart) {
+          const meta = chart.getDatasetMeta(0);
+          if (!meta || !meta.data) return;
+          const ctx = chart.ctx;
+          ctx.save();
+          ctx.textAlign = 'center';
+          meta.data.forEach((bar, i) => {
+            const snap = snapshots[i];
+            if (!snap) return;
+            const pctText = snap.storyPointPercentage.toFixed(1) + '%';
+            const spText = formatNum(snap.totalStoryPoints, 1) + '/' + formatNum(snap.capacityStoryPoints, 1) + ' SP';
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
+            ctx.fillText(pctText, bar.x, bar.y - 18);
+            ctx.fillStyle = '#64748b';
+            ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
+            ctx.fillText(spText, bar.x, bar.y - 5);
+          });
+          ctx.restore();
+        },
+      };
+
+      function pctBarColor(pct, isActive) {
+        if (pct >= 100) return isActive ? '#047857' : '#10b981';
+        if (pct >= 80) return isActive ? '#b45309' : '#f59e0b';
+        return isActive ? '#be123c' : '#f43f5e';
+      }
+
       function renderMonthlyChart() {
+        updateModeButtons();
         const ctx = document.getElementById('monthly-combo-chart').getContext('2d');
         const labels = snapshots.map((s) => formatMonthShort(s));
         const capacityData = snapshots.map((s) => Number(s.capacityStoryPoints.toFixed(1)));
         const achievedData = snapshots.map((s) => Number(s.totalStoryPoints.toFixed(1)));
         const pctData = snapshots.map((s) => Number(s.storyPointPercentage.toFixed(1)));
-        const maxPct = Math.max(120, ...pctData.map((v) => Math.ceil((v + 15) / 20) * 20));
+        const maxPct = Math.max(120, ...pctData.map((v) => Math.ceil((v + 25) / 20) * 20));
 
         if (monthlyChart) monthlyChart.destroy();
+
+        if (monthlyChartMode === 'pct') {
+          monthlyChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+              labels,
+              datasets: [
+                {
+                  label: 'Pencapaian (%)',
+                  data: pctData,
+                  backgroundColor: snapshots.map((s) =>
+                    pctBarColor(s.storyPointPercentage, s.monthKey === activeMonthKey)
+                  ),
+                  borderColor: snapshots.map((s) =>
+                    s.monthKey === activeMonthKey ? '#0f172a' : 'transparent'
+                  ),
+                  borderWidth: snapshots.map((s) => (s.monthKey === activeMonthKey ? 2 : 0)),
+                  borderRadius: 6,
+                  maxBarThickness: 68,
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              layout: { padding: { top: 28 } },
+              interaction: { mode: 'index', intersect: false },
+              onClick(_event, elements) {
+                if (elements && elements.length > 0) {
+                  const idx = elements[0].index;
+                  if (snapshots[idx]) selectMonth(snapshots[idx].monthKey);
+                }
+              },
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  backgroundColor: '#0f172a',
+                  padding: 10,
+                  callbacks: {
+                    label(context) {
+                      return ' Pencapaian: ' + context.parsed.y.toFixed(1) + '%';
+                    },
+                    afterLabel(context) {
+                      const snap = snapshots[context.dataIndex];
+                      if (!snap) return '';
+                      return [
+                        ' Achieved / Capacity: ' + formatNum(snap.totalStoryPoints, 1) + ' / ' + formatNum(snap.capacityStoryPoints, 1) + ' SP',
+                        ' Hari kerja: ' + snap.totalWorkingDays + ' hari (' + snap.closedSprintCount + ' sprint)',
+                        ' Avg Lead Time: ' + (snap.averageLeadTimeDays != null ? snap.averageLeadTimeDays.toFixed(1) + ' hari' : 'N/A'),
+                      ];
+                    },
+                  },
+                },
+              },
+              scales: {
+                x: {
+                  grid: { display: false },
+                  ticks: { color: '#475569', font: { size: 12, weight: '500' } },
+                },
+                y: {
+                  beginAtZero: true,
+                  suggestedMax: maxPct,
+                  title: { display: true, text: 'Pencapaian (%)', color: '#64748b', font: { size: 11 } },
+                  grid: { color: '#f1f5f9' },
+                  ticks: {
+                    color: '#64748b',
+                    callback: (v) => v + '%',
+                  },
+                },
+              },
+            },
+            plugins: [targetLinePlugin, barValueLabelPlugin],
+          });
+          return;
+        }
+
         monthlyChart = new Chart(ctx, {
           type: 'bar',
           data: {
@@ -516,6 +673,13 @@ export function renderReportHtml(
           : null;
         const totalFeedback = snapshots.reduce((acc, s) => acc + s.totalFeedbackCount, 0);
 
+        const capTotalCell = monthlyMixedScale
+          ? '<span class="text-xs font-normal text-slate-400" title="Skala SP berbeda antar bulan">— (beda skala)</span>'
+          : formatNum(totalCap, 1);
+        const spTotalCell = monthlyMixedScale
+          ? '<span class="text-xs font-normal text-slate-400" title="Skala SP berbeda antar bulan">— (beda skala)</span>'
+          : formatNum(totalSp, 1);
+
         tfoot.innerHTML =
           '<tr>' +
             '<td class="px-4 py-3">Total / Rata-rata (' + snapshots.length + ' bulan)</td>' +
@@ -523,8 +687,8 @@ export function renderReportHtml(
             '<td class="px-4 py-3 text-right tabular-nums">' + totalDays + '</td>' +
             '<td class="px-4 py-3 text-right tabular-nums text-slate-500">' + totalHolidays + '</td>' +
             '<td class="px-4 py-3 text-right tabular-nums">' + totalSprints + '</td>' +
-            '<td class="px-4 py-3 text-right tabular-nums">' + formatNum(totalCap, 1) + '</td>' +
-            '<td class="px-4 py-3 text-right tabular-nums">' + formatNum(totalSp, 1) + '</td>' +
+            '<td class="px-4 py-3 text-right tabular-nums">' + capTotalCell + '</td>' +
+            '<td class="px-4 py-3 text-right tabular-nums">' + spTotalCell + '</td>' +
             '<td class="px-4 py-3 text-right tabular-nums">avg ' + avgPct.toFixed(1) + '%</td>' +
             '<td class="px-4 py-3 text-right tabular-nums">' + (avgLead != null ? 'avg ' + avgLead.toFixed(1) + ' hari' : 'N/A') + '</td>' +
             '<td class="px-4 py-3 text-right tabular-nums">' + totalFeedback + '</td>' +
@@ -553,72 +717,139 @@ export function renderReportHtml(
         chartWrapper.classList.remove('hidden');
         chartEmpty.classList.add('hidden');
 
+        const sprintMixedScale = hasMixedScale(sprints.map((sp) => sp.capacityStoryPoints));
         const ctx = document.getElementById('sprint-bar-chart').getContext('2d');
         if (sprintChart) sprintChart.destroy();
-        sprintChart = new Chart(ctx, {
-          type: 'bar',
-          data: {
-            labels: sprints.map((sp) => sp.name),
-            datasets: [
-              {
-                label: 'Capacity SP',
-                data: sprints.map((sp) => Number(sp.capacityStoryPoints.toFixed(1))),
-                backgroundColor: '#cbd5e1',
-                borderRadius: 6,
-                barPercentage: 0.72,
-                categoryPercentage: 0.56,
+
+        if (sprintMixedScale) {
+          const sprintPcts = sprints.map((sp) => Number(sp.storyPointPercentage.toFixed(1)));
+          const maxSprintPct = Math.max(120, ...sprintPcts.map((v) => Math.ceil((v + 20) / 20) * 20));
+          sprintChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+              labels: sprints.map((sp) => sp.name),
+              datasets: [
+                {
+                  label: 'Pencapaian (%)',
+                  data: sprintPcts,
+                  backgroundColor: sprints.map((sp) => pctBarColor(sp.storyPointPercentage, false)),
+                  borderRadius: 6,
+                  maxBarThickness: 56,
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              interaction: { mode: 'index', intersect: false },
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  backgroundColor: '#0f172a',
+                  padding: 10,
+                  callbacks: {
+                    label(context) {
+                      return ' Pencapaian: ' + context.parsed.y.toFixed(1) + '%';
+                    },
+                    afterBody(items) {
+                      const sp = sprints[items[0].dataIndex];
+                      if (!sp) return '';
+                      const lines = [
+                        'Achieved / Capacity: ' + formatNum(sp.achievedStoryPoints, 1) + ' / ' + formatNum(sp.capacityStoryPoints, 1) + ' SP',
+                        'Hari kerja: ' + sp.workingDays + ' hari',
+                      ];
+                      if (sp.capacityDeduction > 0) {
+                        lines.push('Deduction: -' + formatNum(sp.capacityDeduction, 1) + ' (dari ' + formatNum(sp.storyPointCapacity, 1) + ')');
+                      }
+                      return lines;
+                    },
+                  },
+                },
               },
-              {
-                label: 'Achieved SP',
-                data: sprints.map((sp) => Number(sp.achievedStoryPoints.toFixed(1))),
-                backgroundColor: '#4f46e5',
-                borderRadius: 6,
-                barPercentage: 0.72,
-                categoryPercentage: 0.56,
-              },
-            ],
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
-            plugins: {
-              legend: {
-                position: 'bottom',
-                labels: { boxWidth: 12, color: '#475569', font: { size: 11 } },
-              },
-              tooltip: {
-                backgroundColor: '#0f172a',
-                padding: 10,
-                callbacks: {
-                  afterBody(items) {
-                    const sp = sprints[items[0].dataIndex];
-                    if (!sp) return '';
-                    const lines = [
-                      'Pencapaian: ' + sp.storyPointPercentage.toFixed(1) + '%',
-                      'Hari kerja: ' + sp.workingDays + ' hari',
-                    ];
-                    if (sp.capacityDeduction > 0) {
-                      lines.push('Deduction: -' + formatNum(sp.capacityDeduction, 1) + ' (dari ' + formatNum(sp.storyPointCapacity, 1) + ')');
-                    }
-                    return lines;
+              scales: {
+                x: {
+                  grid: { display: false },
+                  ticks: { color: '#475569', font: { size: 11 } },
+                },
+                y: {
+                  beginAtZero: true,
+                  suggestedMax: maxSprintPct,
+                  grid: { color: '#f1f5f9' },
+                  ticks: {
+                    color: '#64748b',
+                    callback: (v) => v + '%',
                   },
                 },
               },
             },
-            scales: {
-              x: {
-                grid: { display: false },
-                ticks: { color: '#475569', font: { size: 11 } },
+            plugins: [targetLinePlugin],
+          });
+        } else {
+          sprintChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+              labels: sprints.map((sp) => sp.name),
+              datasets: [
+                {
+                  label: 'Capacity SP',
+                  data: sprints.map((sp) => Number(sp.capacityStoryPoints.toFixed(1))),
+                  backgroundColor: '#cbd5e1',
+                  borderRadius: 6,
+                  barPercentage: 0.72,
+                  categoryPercentage: 0.56,
+                },
+                {
+                  label: 'Achieved SP',
+                  data: sprints.map((sp) => Number(sp.achievedStoryPoints.toFixed(1))),
+                  backgroundColor: '#4f46e5',
+                  borderRadius: 6,
+                  barPercentage: 0.72,
+                  categoryPercentage: 0.56,
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              interaction: { mode: 'index', intersect: false },
+              plugins: {
+                legend: {
+                  position: 'bottom',
+                  labels: { boxWidth: 12, color: '#475569', font: { size: 11 } },
+                },
+                tooltip: {
+                  backgroundColor: '#0f172a',
+                  padding: 10,
+                  callbacks: {
+                    afterBody(items) {
+                      const sp = sprints[items[0].dataIndex];
+                      if (!sp) return '';
+                      const lines = [
+                        'Pencapaian: ' + sp.storyPointPercentage.toFixed(1) + '%',
+                        'Hari kerja: ' + sp.workingDays + ' hari',
+                      ];
+                      if (sp.capacityDeduction > 0) {
+                        lines.push('Deduction: -' + formatNum(sp.capacityDeduction, 1) + ' (dari ' + formatNum(sp.storyPointCapacity, 1) + ')');
+                      }
+                      return lines;
+                    },
+                  },
+                },
               },
-              y: {
-                beginAtZero: true,
-                grid: { color: '#f1f5f9' },
-                ticks: { color: '#64748b' },
+              scales: {
+                x: {
+                  grid: { display: false },
+                  ticks: { color: '#475569', font: { size: 11 } },
+                },
+                y: {
+                  beginAtZero: true,
+                  grid: { color: '#f1f5f9' },
+                  ticks: { color: '#64748b' },
+                },
               },
             },
-          },
-        });
+          });
+        }
 
         sprintTbody.innerHTML = sprints.map((sp) => {
           const period = (sp.startDate || '-') + ' → ' + (sp.endDate || sp.completeDate || '-');
@@ -769,6 +1000,16 @@ export function renderReportHtml(
         renderActiveMonth();
       }
 
+      btnModePct.addEventListener('click', () => {
+        if (monthlyChartMode === 'pct') return;
+        monthlyChartMode = 'pct';
+        renderMonthlyChart();
+      });
+      btnModeSp.addEventListener('click', () => {
+        if (monthlyChartMode === 'sp') return;
+        monthlyChartMode = 'sp';
+        renderMonthlyChart();
+      });
       monthSelector.addEventListener('change', (e) => selectMonth(e.target.value));
       btnPrev.addEventListener('click', () => {
         const idx = snapshots.findIndex((s) => s.monthKey === activeMonthKey);
