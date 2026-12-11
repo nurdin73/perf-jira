@@ -1,6 +1,6 @@
 # script-fetch-kpi
 
-CLI to fetch personal Jira KPI for a selected month/year: lead time, story points, sprint-based capacity %, and CSV export.
+CLI to fetch personal Jira KPI for a selected month/year: lead time, story points, sprint-based capacity %, CSV export, Google Sheets sync, and a static HTML dashboard report.
 
 Built with **Bun** + **TypeScript**. Uses Jira Cloud REST + Agile APIs.
 
@@ -127,6 +127,24 @@ Google Sheet: Summary: 3 cell(s) on "Dashboard" (Agustus → L3, L4, L6); tasks:
 
 Re-running the same month **replaces** task tab content (idempotent).
 
+### Static HTML Report & History
+
+After each run, the CLI automatically:
+
+1. Saves a monthly JSON snapshot to `history/YYYY-MM.json` (summary metrics, closed sprints, and task list).
+2. Loads all `history/YYYY-MM.json` files chronologically and regenerates a single self-contained **`report.html`** in the project root.
+
+Open `report.html` directly in a desktop browser (locked `1280px` desktop layout using Tailwind CSS CDN + Chart.js CDN, clean light theme — no local server required):
+
+- **All-months overview**:
+  - Monthly chart comparing performance across all saved months, with a `Pencapaian (%)` / `Raw SP` toggle and a `Target 100%` reference line.
+  - **Mixed-scale auto-normalization**: when stored months use different estimation scales (e.g. `400`-point scale vs `8`-point man-day scale), the chart defaults to **`Pencapaian (%)`** so every month remains proportional, displays a scale-difference banner, and avoids summing incompatible raw SP values in the table footer.
+  - Clickable all-months capacity summary table (working days, holidays excluded, sprints, capacity SP, achieved SP, SP %, avg lead time, feedback).
+- **Selected month detail**:
+  - 5 KPI summary cards (Story Points & %, Average Lead Time, Completed Tasks, Total Feedback, Working Days).
+  - Per-sprint Capacity vs Achieved bar chart & breakdown table (also auto-normalizes to `%` if mixed scales occur within the same month).
+  - Task list table with direct Jira links, sprint filter, and complete-only filter.
+
 ## What it does
 
 1. Authenticates as the token owner (`/myself`).
@@ -142,6 +160,7 @@ Re-running the same month **replaces** task tab content (idempotent).
 7. Loads closed sprints from `JIRA_BOARD_ID`, keeps those with **`endDate`** in the month (falls back to `completeDate` when `endDate` is empty), and computes capacity from business days.
 8. Prints a console summary (work type per task, each closed sprint name + dates) and writes CSV.
 9. If Google Sheets env is configured, updates summary cells on the dashboard tab and writes/replaces the monthly task tab.
+10. Saves the month snapshot to `history/YYYY-MM.json` and regenerates `report.html` from all stored monthly snapshots.
 
 ## Metrics
 
@@ -246,6 +265,7 @@ script-fetch-kpi/
     index.ts         # CLI entry
     cli/             # interactive prompts + flag resolution
     sheets/          # Google Sheets scaffold (config, writer port)
+    report/          # monthly history snapshots + static HTML report generator
     jira-client.ts   # Jira REST / Agile
     holidays.ts      # date-holidays ID + overrides
     metrics.ts       # Lead time, SP%, capacity
@@ -262,9 +282,10 @@ script-fetch-kpi/
 | `bun run start -- --month M --year Y` | Run KPI fetch (non-interactive, capacity 400 per sprint, deduction 0) |
 | `bun run start -- --month M --year Y --capacity N` | Run KPI fetch (non-interactive, custom capacity) |
 | `bun run start -- --month M --year Y --capacity N --deduction D` | Run KPI fetch (non-interactive, capacity minus deduction) |
+| `bun test` | Run unit tests |
 | `bun run typecheck` | TypeScript check |
 
 ## Notes
 
 - Status aliases for In Progress: `In Progress` (case-insensitive).
-- Do not commit `.env` or generated `*.csv` files (see `.gitignore`).
+- Do not commit `.env`, `history/`, `report.html`, or generated `*.csv` files (see `.gitignore`).
