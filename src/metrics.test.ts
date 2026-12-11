@@ -6,6 +6,8 @@ import {
   getLeadTimeEndDate,
   isEligibleMetricUnit,
   resolveCapacityFromSprints,
+  sprintEndDiffersFromComplete,
+  sprintsCompletedInMonth,
   sprintWorkingDays,
 } from './metrics'
 import type { JiraIssueCandidate } from './types'
@@ -249,17 +251,17 @@ describe('buildKpiSummary', () => {
 })
 
 describe('resolveCapacityFromSprints', () => {
-  it('scales sprint capacity from the given story point capacity', () => {
+  const sprint = (id: number, start: string, end: string) => ({
+    id,
+    name: `Sprint ${id}`,
+    startDate: new Date(start),
+    endDate: new Date(end),
+    completeDate: new Date(end),
+  })
+
+  it('uses the given story point capacity as the total for each sprint', () => {
     const capacity = resolveCapacityFromSprints(
-      [
-        {
-          id: 1,
-          name: 'Sprint 1',
-          startDate: new Date('2026-08-03T01:00:00.000Z'),
-          endDate: new Date('2026-08-13T17:00:00.000Z'),
-          completeDate: new Date('2026-08-13T17:00:00.000Z'),
-        },
-      ],
+      [sprint(1, '2026-08-03T01:00:00.000Z', '2026-08-13T17:00:00.000Z')],
       new Set(),
       2026,
       8,
@@ -268,22 +270,12 @@ describe('resolveCapacityFromSprints', () => {
 
     expect(capacity.capacitySource).toBe('sprints')
     expect(capacity.usedDefaultCapacity).toBe(false)
-    expect(capacity.capacityStoryPoints).toBe(
-      capacity.totalWorkingDays * dailyStoryPointRate(200),
-    )
+    expect(capacity.capacityStoryPoints).toBe(200)
   })
 
-  it('uses capacity minus deduction as the daily rate base', () => {
+  it('subtracts deduction from each sprint total', () => {
     const capacity = resolveCapacityFromSprints(
-      [
-        {
-          id: 1,
-          name: 'Sprint 1',
-          startDate: new Date('2026-08-03T05:00:00.000Z'),
-          endDate: new Date('2026-08-13T05:00:00.000Z'),
-          completeDate: new Date('2026-08-13T05:00:00.000Z'),
-        },
-      ],
+      [sprint(1, '2026-08-03T05:00:00.000Z', '2026-08-13T05:00:00.000Z')],
       new Set(),
       2026,
       8,
@@ -291,8 +283,81 @@ describe('resolveCapacityFromSprints', () => {
       100,
     )
 
-    expect(capacity.capacitySource).toBe('sprints')
     expect(capacity.totalWorkingDays).toBe(9)
     expect(capacity.capacityStoryPoints).toBe(300)
+  })
+
+  it('does not scale a short sprint by its working days', () => {
+    // Sprint 16: 27–31 Aug has 3 working days (Thu, Fri, Mon).
+    const capacity = resolveCapacityFromSprints(
+      [sprint(5895, '2026-08-27T01:00:13.000Z', '2026-08-31T10:00:00.000Z')],
+      new Set(),
+      2026,
+      8,
+      300,
+    )
+
+    expect(capacity.totalWorkingDays).toBe(3)
+    expect(capacity.capacityStoryPoints).toBe(300)
+  })
+
+  it('uses per-sprint capacity and deduction when given, and the global values otherwise', () => {
+    const capacity = resolveCapacityFromSprints(
+      [
+        sprint(1, '2026-08-03T01:00:00.000Z', '2026-08-13T17:00:00.000Z'),
+        sprint(2, '2026-08-17T01:00:00.000Z', '2026-08-27T17:00:00.000Z'),
+      ],
+      new Set(),
+      2026,
+      8,
+      400,
+      0,
+      new Map([[1, { capacity: 300, deduction: 50 }]]),
+    )
+
+    // Sprint 1: 300 − 50 = 250. Sprint 2 falls back to the global 400.
+    expect(capacity.capacityStoryPoints).toBe(650)
+  })
+})
+
+describe('sprint month assignment by endDate', () => {
+  // Sprint 16 (EFAR 2026): planned end 31 Aug 17:00 WIB, closed 1 Sep 13:30 WIB.
+  const sprint16 = {
+    id: 5895,
+    name: 'EFAR 2026 - Sprint 16',
+    startDate: new Date('2026-08-27T01:00:13.000Z'),
+    endDate: new Date('2026-08-31T10:00:00.000Z'),
+    completeDate: new Date('2026-09-01T06:30:42.491Z'),
+  }
+
+  it('assigns a sprint closed after month end to the month of its endDate', () => {
+    expect(sprintsCompletedInMonth([sprint16], 2026, 8)).toEqual([sprint16])
+    expect(sprintsCompletedInMonth([sprint16], 2026, 9)).toEqual([])
+  })
+
+  it('falls back to completeDate when endDate is missing', () => {
+    const noEnd = { ...sprint16, endDate: null }
+    expect(sprintsCompletedInMonth([noEnd], 2026, 9)).toEqual([noEnd])
+    expect(sprintsCompletedInMonth([noEnd], 2026, 8)).toEqual([])
+  })
+
+  it('flags a sprint when endDate and completeDate are on different Jakarta days', () => {
+    expect(sprintEndDiffersFromComplete(sprint16)).toBe(true)
+  })
+
+  it('does not flag a sprint closed later the same Jakarta day', () => {
+    // Sprint 17: end 16 Sep 09:00 WIB, closed 16 Sep 08:17 WIB.
+    const sprint17 = {
+      id: 5897,
+      name: 'EFAR 2026 - Sprint 17',
+      startDate: new Date('2026-09-02T01:00:12.000Z'),
+      endDate: new Date('2026-09-16T02:00:00.000Z'),
+      completeDate: new Date('2026-09-16T01:17:20.357Z'),
+    }
+    expect(sprintEndDiffersFromComplete(sprint17)).toBe(false)
+  })
+
+  it('does not flag a sprint without endDate', () => {
+    expect(sprintEndDiffersFromComplete({ ...sprint16, endDate: null })).toBe(false)
   })
 })

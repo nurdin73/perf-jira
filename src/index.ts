@@ -7,8 +7,11 @@ import {
 import {
   buildKpiSummary,
   resolveCapacityFromSprints,
+  sprintEndDiffersFromComplete,
   sprintsCompletedInMonth,
+  sprintWorkingDays,
 } from "./metrics";
+import { resolveCapacityInput } from "./cli/capacity-input";
 import { writeCsv } from "./csv";
 import { resolveCliArgs } from "./cli/resolve-args";
 import { createSheetWriter } from "./sheets/factory";
@@ -92,8 +95,11 @@ function printSummary(
   console.log(`Total feedback count:    ${summary.totalFeedbackCount}`);
   console.log(`Closed sprints in month: ${summary.closedSprintCount}`);
   for (const sprint of summary.closedSprints) {
+    const mismatch = sprintEndDiffersFromComplete(sprint)
+      ? "  ⚠ end date differs from complete date"
+      : "";
     console.log(
-      `  - ${sprint.name}  complete ${formatJakartaDate(sprint.completeDate)}  (${formatJakartaDate(sprint.startDate)} → ${formatJakartaDate(sprint.endDate)})  ${sprint.workingDays} working days`,
+      `  - ${sprint.name}  complete ${formatJakartaDate(sprint.completeDate)}  (${formatJakartaDate(sprint.startDate)} → ${formatJakartaDate(sprint.endDate)})  ${sprint.workingDays} working days  capacity ${sprint.storyPointCapacity} − ${sprint.capacityDeduction} = ${sprint.capacityStoryPoints}${mismatch}`,
     );
   }
   console.log(
@@ -102,9 +108,11 @@ function printSummary(
   console.log(`Working days:            ${workingDaysLabel}`);
   console.log(`Holidays excluded (capacity): ${summary.excludedHolidayDays}`);
   const capacityFormula =
-    capacityDeduction > 0
-      ? `${summary.totalWorkingDays} * ((${storyPointCapacity}-${capacityDeduction})/${WORKING_DAYS_PER_CAPACITY})`
-      : `${summary.totalWorkingDays} * (${storyPointCapacity}/${WORKING_DAYS_PER_CAPACITY})`;
+    summary.capacitySource === "sprints"
+      ? "sum of (capacity − deduction) per sprint"
+      : capacityDeduction > 0
+        ? `${summary.totalWorkingDays} * ((${storyPointCapacity}-${capacityDeduction})/${WORKING_DAYS_PER_CAPACITY})`
+        : `${summary.totalWorkingDays} * (${storyPointCapacity}/${WORKING_DAYS_PER_CAPACITY})`;
   console.log(
     `Capacity story points:   ${summary.capacityStoryPoints.toFixed(1)}   // ${capacityFormula}`,
   );
@@ -147,13 +155,26 @@ async function main(): Promise<void> {
     args.year,
     args.month,
   );
+  const capacityInput = await resolveCapacityInput(
+    {
+      interactive: args.interactive,
+      storyPointCapacity: args.storyPointCapacity,
+      capacityDeduction: args.capacityDeduction,
+    },
+    sprintsInMonth.map((sprint) => ({
+      id: sprint.id,
+      name: sprint.name,
+      detail: `${formatJakartaDate(sprint.startDate)} → ${formatJakartaDate(sprint.endDate ?? sprint.completeDate)}  ${sprintWorkingDays(sprint, holidayResult.dates)} working days`,
+    })),
+  );
   const capacity = resolveCapacityFromSprints(
     sprintsInMonth,
     holidayResult.dates,
     args.year,
     args.month,
-    args.storyPointCapacity,
-    args.capacityDeduction,
+    capacityInput.storyPointCapacity,
+    capacityInput.capacityDeduction,
+    capacityInput.sprintCapacities,
   );
   if (capacity.usedDefaultCapacity) {
     console.warn(
@@ -168,8 +189,9 @@ async function main(): Promise<void> {
     userLabel,
     sprintsInMonth,
     holidayResult.dates,
-    args.storyPointCapacity,
-    args.capacityDeduction,
+    capacityInput.storyPointCapacity,
+    capacityInput.capacityDeduction,
+    capacityInput.sprintCapacities,
   );
 
   await writeCsv(args.out, summary.completeTasks);
@@ -182,8 +204,8 @@ async function main(): Promise<void> {
     summary,
     args.out,
     monthHolidays,
-    args.storyPointCapacity,
-    args.capacityDeduction,
+    capacityInput.storyPointCapacity,
+    capacityInput.capacityDeduction,
   );
 
   const sheetWriter = createSheetWriter();

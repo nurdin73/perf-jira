@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "mcp-atlassian": {
+      "command": "uvx",
+      "args": [
+        "mcp-atlassian"
+      ],
+      "env": {
+        "JIRA_URL": "https://infokes.atlassian.net",
+        "JIRA_USERNAME": "nurdin@infokes.co.id",
+        "JIRA_API_TOKEN": "ATATT3xFfGF0rqpExvXMQlwF5AUYyyhmWrRVPxxhDuv9KhanCtkcO6h54-55mcNIk1kw4_9maH75251CAOvwTtr9PtsGpcRVIlf1Xd0sKwuOznA2eBVPJvo9Z7FZ61yOCodEIC26RTWyUKOMktZ3qnCxb7OJn9uzA0OWX5mULINtyzgxKz9D7iY=620AB3C2",
+        "CONFLUENCE_URL": "https://infokes.atlassian.net/wiki",
+        "CONFLUENCE_USERNAME": "nurdin@infokes.co.id",
+        "CONFLUENCE_API_TOKEN": "ATATT3xFfGF02LrODPB80v_DzruYdb3BW-OxboXTLvyqC5u73RvbMSg-W6ycrivkMnSTYwS3-MoBbBjOC3L4lRiYSNJKer5c2HbBxH1x1aXpJGMLfqMvtOd8_PfyEcHX50LOIG6tUkTd3tGoCjpuWh7H5b0OvN-kQEwypS-A8UpgyLEYCPEvrfs=9C71645E",
+        "ENABLED_TOOLS": "confluence_search,jira_get_issue,jira_search"
+      }
+    }
+  }
+}

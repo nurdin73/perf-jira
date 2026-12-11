@@ -46,7 +46,7 @@ Sheets integration activates when **all three** `GOOGLE_*` variables are set. Mo
 bun run start
 ```
 
-Prompts ask for **bulan** (interactive select via `@clack/prompts`), **tahun** (text input), **story point capacity** (default `400`), and **capacity deduction per sprint** (default `0`). Default bulan/tahun = current period (Asia/Jakarta).
+Prompts ask for **bulan** (interactive select via `@clack/prompts`) and **tahun** (text input). Then the script lists the closed sprints in that month and asks **capacity** (default `400`) and **deduction** (default `0`) for each sprint. If the month has no closed sprints, it asks one capacity and deduction for the month fallback. Default bulan/tahun = current period (Asia/Jakarta).
 
 ### Non-interactive (flags)
 
@@ -65,8 +65,9 @@ bun run start -- --month 7 --year 2026 --out ./reports/kpi-2026-07.csv
 ```
 
 - `--month` and `--year` skip the corresponding prompt when provided
-- `--capacity` sets sprint story-point capacity (default `400` when omitted)
-- `--deduction` subtracts from that capacity before the daily rate (default `0`; must be `< capacity`)
+- `--capacity` sets the total story-point capacity for every sprint in the month (default `400` when omitted). It is not scaled by working days.
+- `--deduction` is subtracted from each sprint's capacity (default `0`; must be `< capacity`)
+- With `--month` and `--year`, the run has no prompts and applies these values to all sprints.
 - Interactive month selection always resolves to `month: number` (1–12) internally
 
 Default CSV path: `kpi-YYYY-MM.csv` in the current directory.
@@ -78,7 +79,7 @@ CLI resolution lives in `src/cli/`. To plug in external defaults (e.g. Google Sh
 1. Implement `PeriodDefaultsSource` in `src/cli/sources/`
 2. Register it in `src/cli/resolve-args.ts` instead of `StaticPeriodDefaultsSource`
 
-Prompt steps (`month-step`, `year-step`, `capacity-step`, `deduction-step`) stay unchanged; only suggested defaults change.
+Prompt steps (`month-step`, `year-step`) handle the period. Per-sprint capacity prompts are in `src/cli/capacity-input.ts`.
 
 ### Google Sheets
 
@@ -138,7 +139,7 @@ Re-running the same month **replaces** task tab content (idempotent).
    - **Task / Story under Epic** → uses its **own** `resolutiondate`; Epic parent status is ignored.
 5. Lead time per unit: first **In Progress** → own **`resolutiondate`**, counting **business days** only. For sub-tasks, START / END / LEAD DAYS always come from the **sub-task** (engineer/QA work), not the parent.
 6. Month filter for sub-tasks uses the parent resolve date; lead-time dates use the sub-task resolve date.
-7. Loads closed sprints from `JIRA_BOARD_ID`, keeps those with **`completeDate`** in the month, and computes capacity from business days.
+7. Loads closed sprints from `JIRA_BOARD_ID`, keeps those with **`endDate`** in the month (falls back to `completeDate` when `endDate` is empty), and computes capacity from business days.
 8. Prints a console summary (work type per task, each closed sprint name + dates) and writes CSV.
 9. If Google Sheets env is configured, updates summary cells on the dashboard tab and writes/replaces the monthly task tab.
 
@@ -207,17 +208,19 @@ totalFeedbackCount = Σ feedbackCount on metric units
 ### Capacity & story point %
 
 ```
-dailyRate = (storyPointCapacity − deduction) / 9
-capacity  = Σ businessDays(sprint.startDate → sprint.endDate) × dailyRate
+sprintPoints = sprintCapacity − sprintDeduction          (per closed sprint in the month)
+capacity     = Σ sprintPoints
 storyPointPercentage = (totalStoryPoints / capacity) × 100
 ```
 
-- `storyPointCapacity` = capacity for a **9 working-day** sprint (prompt / `--capacity`, default `400`)
-- `deduction` = subtracted per sprint before the daily rate (prompt / `--deduction`, default `0`; e.g. `400 − 100` → `300` per 9-day sprint)
+- `sprintCapacity` = total capacity for that sprint, entered per sprint in the prompt (or `--capacity` in non-interactive mode, default `400`). It does not depend on the sprint's working days, so a 3-day or 18-day sprint counts its full entered value.
+- `sprintDeduction` = subtracted from that sprint's capacity (prompt / `--deduction`, default `0`; e.g. `400 − 100` → `300`)
 - Business days = Monday–Friday (Asia/Jakarta) minus hybrid holidays (inclusive sprint range)
 - Uses the same Jakarta calendar and holiday set as lead-time calculation
+- Month membership uses **`endDate`** (planned end), falling back to `completeDate` when `endDate` is empty. A sprint closed after month end (e.g. ends 31 Aug, closed 1 Sep) counts in the month of `endDate`.
+- If `endDate` and `completeDate` fall on different Asia/Jakarta calendar days, the console line for that sprint shows `⚠ end date differs from complete date`. Time-of-day differences on the same day are not flagged.
 - If `endDate` is missing → use `completeDate`
-- If no closed sprints / zero working days → capacity from **month business days** minus holidays: `businessDaysInMonth × dailyRate` (with a warning)
+- If no closed sprints have dates → capacity from **month business days** minus holidays: `businessDaysInMonth × dailyRate`, where `dailyRate = (capacity − deduction) / 9` (with a warning). This is the only place the 9-day rate is used.
 - Console shows `Holidays excluded (capacity)` for weekdays removed from the counted range
 - Console lists each closed sprint name with complete / start / end dates and working days (full sprint `start → end`, Asia/Jakarta)
 
@@ -255,8 +258,8 @@ script-fetch-kpi/
 
 | Command | Description |
 | --- | --- |
-| `bun run start` | Run KPI fetch (interactive month/year/capacity/deduction) |
-| `bun run start -- --month M --year Y` | Run KPI fetch (non-interactive, capacity 400, deduction 0) |
+| `bun run start` | Run KPI fetch (interactive month/year, then capacity/deduction per sprint) |
+| `bun run start -- --month M --year Y` | Run KPI fetch (non-interactive, capacity 400 per sprint, deduction 0) |
 | `bun run start -- --month M --year Y --capacity N` | Run KPI fetch (non-interactive, custom capacity) |
 | `bun run start -- --month M --year Y --capacity N --deduction D` | Run KPI fetch (non-interactive, capacity minus deduction) |
 | `bun run typecheck` | TypeScript check |

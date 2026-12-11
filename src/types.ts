@@ -39,8 +39,20 @@ export type JiraClosedSprint = {
   completeDate: Date | null
 }
 
+/** Capacity for one sprint as entered by the user; total for that sprint, not per 9 working days. */
+export type SprintCapacity = {
+  capacity: number
+  deduction: number
+}
+
+/** Per-sprint capacity keyed by Jira sprint id. Sprints missing from the map use the global values. */
+export type SprintCapacityMap = Map<number, SprintCapacity>
+
 export type ClosedSprintMetric = JiraClosedSprint & {
   workingDays: number
+  storyPointCapacity: number
+  capacityDeduction: number
+  capacityStoryPoints: number
 }
 
 export type TaskMetric = {
@@ -88,6 +100,9 @@ export type CliArgs = {
   month: number
   year: number
   out: string
-  storyPointCapacity: number
-  capacityDeduction: number
+  /** False when month and year were given as flags. No prompts are shown in that case. */
+  interactive: boolean
+  /** Flag value. Applies to every sprint in non-interactive mode, and to the month fallback. */
+  storyPointCapacity?: number
+  capacityDeduction?: number
 }

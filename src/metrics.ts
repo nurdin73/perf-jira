@@ -15,6 +15,8 @@ import type {
   JiraIssueCandidate,
   JiraStatusChange,
   KpiSummary,
+  SprintCapacity,
+  SprintCapacityMap,
   TaskMetric,
 } from './types'
 
@@ -253,6 +255,26 @@ export function isResolvedInMonth(
   return resolutionDate >= startDate && resolutionDate < endExclusive
 }
 
+/** Sprint end used for month assignment: planned endDate, falling back to completeDate. */
+export function sprintEndDate(sprint: JiraClosedSprint): Date | null {
+  return sprint.endDate ?? sprint.completeDate
+}
+
+/**
+ * True when endDate and completeDate fall on different Asia/Jakarta calendar days.
+ * Time-of-day differences within the same day are ignored.
+ */
+export function sprintEndDiffersFromComplete(sprint: JiraClosedSprint): boolean {
+  if (!sprint.endDate || !sprint.completeDate) return false
+  const end = toJakartaParts(sprint.endDate)
+  const complete = toJakartaParts(sprint.completeDate)
+  return (
+    end.year !== complete.year ||
+    end.month !== complete.month ||
+    end.day !== complete.day
+  )
+}
+
 export function sprintsCompletedInMonth(
   sprints: JiraClosedSprint[],
   year: number,
@@ -260,8 +282,9 @@ export function sprintsCompletedInMonth(
 ): JiraClosedSprint[] {
   const { startDate, endExclusive } = monthWindow(year, month)
   return sprints.filter((sprint) => {
-    if (!sprint.completeDate) return false
-    return sprint.completeDate >= startDate && sprint.completeDate < endExclusive
+    const end = sprintEndDate(sprint)
+    if (!end) return false
+    return end >= startDate && end < endExclusive
   })
 }
 
@@ -284,6 +307,26 @@ export function sprintWorkingDays(
   return countBusinessDays(sprint.startDate, end, holidays)
 }
 
+/** Story points a sprint contributes to capacity: its total capacity minus deduction. */
+export function sprintCapacityPoints(capacity: SprintCapacity): number {
+  return capacity.capacity - capacity.deduction
+}
+
+/** Per-sprint capacity if entered, otherwise the global values. */
+export function capacityForSprint(
+  sprint: JiraClosedSprint,
+  sprintCapacities: SprintCapacityMap,
+  storyPointCapacity: number,
+  capacityDeduction: number,
+): SprintCapacity {
+  return (
+    sprintCapacities.get(sprint.id) ?? {
+      capacity: storyPointCapacity,
+      deduction: capacityDeduction,
+    }
+  )
+}
+
 export function resolveCapacityFromSprints(
   sprintsInMonth: JiraClosedSprint[],
   holidays: Set<string>,
@@ -291,23 +334,28 @@ export function resolveCapacityFromSprints(
   month: number,
   storyPointCapacity: number = STORY_POINT_CAPACITY,
   capacityDeduction: number = 0,
+  sprintCapacities: SprintCapacityMap = new Map(),
 ): CapacityResult {
   const dailyRate = dailyStoryPointRate(storyPointCapacity - capacityDeduction)
   const closedSprintCount = sprintsInMonth.length
-
   let totalWorkingDays = 0
+  let capacityStoryPoints = 0
+  let datedSprintCount = 0
   const excludedKeys = new Set<string>()
   for (const sprint of sprintsInMonth) {
     if (!sprint.startDate) continue
     const end = sprint.endDate ?? sprint.completeDate
     if (!end) continue
+    datedSprintCount++
     totalWorkingDays += sprintWorkingDays(sprint, holidays)
+    capacityStoryPoints += sprintCapacityPoints(
+      capacityForSprint(sprint, sprintCapacities, storyPointCapacity, capacityDeduction),
+    )
     for (const key of collectExcludedHolidayKeys(sprint.startDate, end, holidays)) {
       excludedKeys.add(key)
     }
   }
-
-  if (closedSprintCount <= 0 || totalWorkingDays <= 0) {
+  if (closedSprintCount <= 0 || datedSprintCount <= 0) {
     const monthStart = fromJakartaLocal(year, month, 1, 12)
     const monthEnd = fromJakartaLocal(year, month, lastDayOfMonth(year, month), 12)
     const monthWorkingDays = countBusinessDays(monthStart, monthEnd, holidays)
@@ -321,11 +369,10 @@ export function resolveCapacityFromSprints(
       excludedHolidayDays: monthExcluded.size,
     }
   }
-
   return {
     closedSprintCount,
     totalWorkingDays,
-    capacityStoryPoints: totalWorkingDays * dailyRate,
+    capacityStoryPoints,
     usedDefaultCapacity: false,
     capacitySource: 'sprints',
     excludedHolidayDays: excludedKeys.size,
@@ -408,6 +455,7 @@ export function buildKpiSummary(
   holidays: Set<string>,
   storyPointCapacity: number = STORY_POINT_CAPACITY,
   capacityDeduction: number = 0,
+  sprintCapacities: SprintCapacityMap = new Map(),
 ): KpiSummary {
   const metricUnits = resolveMetricUnits(issues).filter((issue) =>
     isEligibleMetricUnit(issue, year, month),
@@ -430,6 +478,7 @@ export function buildKpiSummary(
     month,
     storyPointCapacity,
     capacityDeduction,
+    sprintCapacities,
   )
   const storyPointPercentage =
     capacity.capacityStoryPoints > 0
@@ -456,14 +505,25 @@ export function buildKpiSummary(
     closedSprintCount: capacity.closedSprintCount,
     closedSprints: [...sprintsInMonth]
       .sort((a, b) => {
-        const aTime = a.completeDate?.getTime() ?? 0
-        const bTime = b.completeDate?.getTime() ?? 0
+        const aTime = sprintEndDate(a)?.getTime() ?? 0
+        const bTime = sprintEndDate(b)?.getTime() ?? 0
         return aTime - bTime
       })
-      .map((sprint): ClosedSprintMetric => ({
-        ...sprint,
-        workingDays: sprintWorkingDays(sprint, holidays),
-      })),
+      .map((sprint): ClosedSprintMetric => {
+        const sprintCapacity = capacityForSprint(
+          sprint,
+          sprintCapacities,
+          storyPointCapacity,
+          capacityDeduction,
+        )
+        return {
+          ...sprint,
+          workingDays: sprintWorkingDays(sprint, holidays),
+          storyPointCapacity: sprintCapacity.capacity,
+          capacityDeduction: sprintCapacity.deduction,
+          capacityStoryPoints: sprintCapacityPoints(sprintCapacity),
+        }
+      }),
     totalWorkingDays: capacity.totalWorkingDays,
     capacityStoryPoints: capacity.capacityStoryPoints,
     capacitySource: capacity.capacitySource,
