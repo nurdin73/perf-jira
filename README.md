@@ -4,6 +4,8 @@ CLI to fetch personal Jira KPI for a selected month/year: lead time, story point
 
 Built with **Bun** + **TypeScript**. Uses Jira Cloud REST + Agile APIs.
 
+> **Panduan Penggunaan (Bahasa Indonesia):** lihat [docs/USAGE.md](docs/USAGE.md) untuk panduan lengkap setup, penggunaan harian, pengaturan `holidays.json`, Google Sheets, dan `report.html`.
+
 ## Prerequisites
 
 - [Bun](https://bun.sh/) installed
