@@ -131,6 +131,8 @@ Re-running the same month **replaces** task tab content (idempotent).
 
 ### Static HTML Report & History
 
+![KPI Performance Report Preview](docs/assets/report-preview.svg)
+
 After each run, the CLI automatically:
 
 1. Saves a monthly JSON snapshot to `history/YYYY-MM.json` (summary metrics, closed sprints, and task list).

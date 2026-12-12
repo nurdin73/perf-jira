@@ -165,6 +165,9 @@ Cukup jalankan `bun run start` untuk beberapa bulan (misal Agustus, September, O
 > Re-run bulan yang sama akan **menimpa** snapshot `history/YYYY-MM.json` bulan tersebut dengan data terbaru (aman untuk koreksi kapasitas/deduction).
 
 ### Fitur di `report.html`
+
+![Preview KPI Performance Report](assets/report-preview.svg)
+
 Buka `report.html` langsung di browser desktop (layout dikunci `1280px`, menggunakan Tailwind CSS & Chart.js via CDN, tidak butuh server lokal):
 
 1. **Ringkasan & Kapasitas Semua Bulan**:
